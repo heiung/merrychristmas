@@ -36,7 +36,8 @@ export default defineConfig({
   webServer: {
     command: `node ./node_modules/vite/bin/vite.js --host 127.0.0.1 --port ${DEFAULT_E2E_PORT} --strictPort`,
     url: DEFAULT_E2E_BASE_URL,
-    reuseExistingServer: !process.env.CI,
+    // Always boot a fresh dev server so ENABLE_TEST_CLOCK=1 and LOCAL_DB_DIR=memory are guaranteed
+    reuseExistingServer: false,
     timeout: 60_000,
     env: {
       SUPABASE_URL: '',
