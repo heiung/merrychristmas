@@ -15,6 +15,7 @@ describe('Postgres migrations and rate-limit SQL function', () => {
     testDb = await createTestDatabase();
 
     expect(testDb.appliedMigrations).toContain('001_create_letters.sql');
+    expect(testDb.appliedMigrations).toContain('002_create_trees.sql');
 
     const rlsResult = await testDb.db.query<{ relname: string; relrowsecurity: boolean }>(
       `
@@ -22,7 +23,7 @@ describe('Postgres migrations and rate-limit SQL function', () => {
         from pg_class c
         join pg_namespace n on n.oid = c.relnamespace
         where n.nspname = 'public'
-          and c.relname in ('letters', 'api_rate_limits')
+          and c.relname in ('letters', 'api_rate_limits', 'trees')
         order by c.relname
       `,
     );
@@ -30,7 +31,30 @@ describe('Postgres migrations and rate-limit SQL function', () => {
     expect(rlsResult.rows).toEqual([
       { relname: 'api_rate_limits', relrowsecurity: true },
       { relname: 'letters', relrowsecurity: true },
+      { relname: 'trees', relrowsecurity: true },
     ]);
+
+    const treesPrivResult = await testDb.db.query<{
+      anon_select: boolean;
+      anon_insert: boolean;
+      auth_select: boolean;
+      auth_insert: boolean;
+    }>(
+      `
+        select
+          has_table_privilege('anon', 'public.trees', 'SELECT') as anon_select,
+          has_table_privilege('anon', 'public.trees', 'INSERT') as anon_insert,
+          has_table_privilege('authenticated', 'public.trees', 'SELECT') as auth_select,
+          has_table_privilege('authenticated', 'public.trees', 'INSERT') as auth_insert
+      `,
+    );
+
+    expect(treesPrivResult.rows[0]).toEqual({
+      anon_select: false,
+      anon_insert: false,
+      auth_select: false,
+      auth_insert: false,
+    });
 
     const privResult = await testDb.db.query<{ service_can_exec: boolean; anon_can_exec: boolean }>(
       `

@@ -1,10 +1,14 @@
 import { createClient } from '@supabase/supabase-js';
 import type { LetterRecord, TemplateId } from '../../shared/letterValidation';
 import {
+  normalizeIsoDate,
   normalizeIsoTimestamp,
   type ApiStore,
   type CreateLetterParams,
+  type CreateTreeParams,
   type InsertLetterResult,
+  type InsertTreeResult,
+  type StoredTreeRecord,
 } from './store';
 
 interface PostgrestErrorLike {
@@ -45,6 +49,21 @@ interface SupabaseLetterRow {
   created_at: string;
 }
 
+interface SupabaseTreeRow {
+  id: string;
+  slug: string;
+  owner_name: string;
+  greeting: string;
+  unlock_date: string;
+  owner_timezone: string;
+  unlock_at: string;
+  owner_secret_hash: string;
+  created_at: string;
+}
+
+const TREE_COLUMNS =
+  'id, slug, owner_name, greeting, unlock_date, owner_timezone, unlock_at, owner_secret_hash, created_at';
+
 function mapSupabaseLetterRow(row: SupabaseLetterRow): LetterRecord {
   return {
     slug: row.slug,
@@ -53,6 +72,20 @@ function mapSupabaseLetterRow(row: SupabaseLetterRow): LetterRecord {
     body: row.body,
     template: row.template,
     created_at: normalizeIsoTimestamp(row.created_at),
+  };
+}
+
+function mapSupabaseTreeRow(row: SupabaseTreeRow): StoredTreeRecord {
+  return {
+    id: row.id,
+    slug: row.slug,
+    ownerName: row.owner_name,
+    greeting: row.greeting,
+    unlockDate: normalizeIsoDate(row.unlock_date),
+    ownerTimezone: row.owner_timezone,
+    unlockAt: normalizeIsoTimestamp(row.unlock_at),
+    ownerSecretHash: row.owner_secret_hash,
+    createdAt: normalizeIsoTimestamp(row.created_at),
   };
 }
 
@@ -128,6 +161,57 @@ export function createSupabaseStore(client: SupabaseLikeClient): ApiStore {
       }
 
       return mapSupabaseLetterRow(data as SupabaseLetterRow);
+    },
+
+    async insertTree(params: CreateTreeParams): Promise<InsertTreeResult> {
+      const { data, error } = await client
+        .from('trees')
+        .insert({
+          slug: params.slug,
+          owner_name: params.ownerName,
+          greeting: params.greeting,
+          unlock_date: params.unlockDate,
+          owner_timezone: params.ownerTimezone,
+          unlock_at: params.unlockAt,
+          owner_secret_hash: params.ownerSecretHash,
+          created_at: params.createdAt,
+        })
+        .select(TREE_COLUMNS)
+        .single();
+
+      if (error) {
+        if (error.code === '23505') {
+          return { ok: false, code: 'duplicate_slug', cause: error };
+        }
+        return { ok: false, code: 'db_error', cause: error };
+      }
+
+      if (!data) {
+        return { ok: false, code: 'db_error' };
+      }
+
+      return {
+        ok: true,
+        tree: mapSupabaseTreeRow(data as SupabaseTreeRow),
+      };
+    },
+
+    async getTreeBySlug(slug: string): Promise<StoredTreeRecord | null> {
+      const { data, error } = await client
+        .from('trees')
+        .select(TREE_COLUMNS)
+        .eq('slug', slug)
+        .maybeSingle();
+
+      if (error) {
+        throw new Error(error.message || 'Failed to read tree');
+      }
+
+      if (!data) {
+        return null;
+      }
+
+      return mapSupabaseTreeRow(data as SupabaseTreeRow);
     },
   };
 }
