@@ -319,3 +319,68 @@ export async function fetchTree(
 
   return data;
 }
+
+export async function claimTreeOwnership(
+  slug: string,
+  ownerSecret: string,
+  options: FetchTreeOptions = {},
+): Promise<void> {
+  const trimmedSlug = slug.trim();
+  if (!TREE_SLUG_REGEX.test(trimmedSlug)) {
+    throw new TreeApiError('Mã liên kết cây thông không hợp lệ.', 400);
+  }
+
+  const trimmedSecret = ownerSecret.trim();
+  if (trimmedSecret.length === 0) {
+    throw new TreeApiError('Link chủ cây không đúng', 403);
+  }
+
+  let response: Response;
+  try {
+    response = await fetchWithTimeout(
+      `/api/trees/${encodeURIComponent(trimmedSlug)}/claim`,
+      {
+        method: 'POST',
+        cache: 'no-store',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({ ownerSecret: trimmedSecret }),
+      },
+      options.signal,
+    );
+  } catch (error) {
+    if (options.signal?.aborted) {
+      throw error;
+    }
+    if (error instanceof TreeApiError) {
+      throw error;
+    }
+    throw new TreeApiError(
+      'Không thể kết nối tới máy chủ. Vui lòng kiểm tra mạng và thử lại nhé.',
+      0,
+    );
+  }
+
+  if (response.ok) {
+    return;
+  }
+
+  let message =
+    response.status === 403
+      ? 'Link chủ cây không đúng'
+      : response.status === 429
+        ? 'Bạn đã thử nhận quyền chủ cây quá nhiều lần. Vui lòng chờ 15 phút rồi thử lại.'
+        : 'Không thể xác nhận Link chủ cây lúc này. Vui lòng thử lại sau.';
+  try {
+    const errData = (await response.json()) as { error?: unknown };
+    if (typeof errData.error === 'string' && errData.error.trim().length > 0) {
+      message = errData.error.trim();
+    }
+  } catch {
+    // Keep fallback Vietnamese error message
+  }
+
+  throw new TreeApiError(message, response.status);
+}
