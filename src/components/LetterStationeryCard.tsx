@@ -60,15 +60,10 @@ export function LetterStationeryCard({
   const bottomPaddingClass =
     template.id === 'snowfall' || template.id === 'parchment' ? 'pb-[12%]' : 'pb-[10%]';
 
-  // Scale body font gently so 2-paragraph Vietnamese letters fit cleanly without inner scrollbars
-  const bodyLength = letter.body.trim().length;
+  // Keep full-size reading body strictly >= 16px (Lora 1.04rem); long letters scroll cleanly
   const bodySizeClass = compact
-    ? bodyLength > 260
-      ? 'text-[0.76rem] leading-[1.48]'
-      : 'text-[0.84rem] leading-[1.54]'
-    : bodyLength > 340
-      ? 'text-[0.86rem] sm:text-[0.92rem] leading-[1.56]'
-      : 'text-[0.95rem] sm:text-[1.02rem] leading-[1.62]';
+    ? 'text-[0.92rem] leading-[1.58] font-medium'
+    : template.bodyFontClass;
 
   return (
     <article
@@ -100,8 +95,8 @@ export function LetterStationeryCard({
       >
         {/* Recipient greeting */}
         <p
-          className={`shrink-0 px-[13%] text-center font-serif font-semibold italic tracking-[0.01em] break-words ${
-            compact ? 'text-[1.02rem] leading-tight' : 'text-[1.28rem] sm:text-[1.44rem] leading-snug'
+          className={`shrink-0 px-[13%] text-center font-display font-semibold italic tracking-[0.01em] break-words ${
+            compact ? 'text-[1.05rem] leading-tight' : 'text-[1.32rem] sm:text-[1.48rem] leading-snug'
           }`}
           style={{
             color: template.accentColor,
@@ -131,11 +126,10 @@ export function LetterStationeryCard({
         {/* Lower block: signature flourish + right-aligned sender/date keeping bottom-left artwork clear */}
         <div className="shrink-0 flex flex-col">
           <p
-            className={`font-semibold tracking-wide ${signatureOffsetClass} ${
-              compact ? 'text-[0.95rem]' : 'text-[1.14rem] sm:text-[1.28rem]'
+            className={`font-display font-bold tracking-[0.01em] ${signatureOffsetClass} ${
+              compact ? 'text-[1rem]' : 'text-[1.2rem] sm:text-[1.32rem]'
             }`}
             style={{
-              fontFamily: "'Dancing Script', 'Be Vietnam Pro', cursive",
               color: template.accentColor,
               textShadow: isDark ? '0 1px 4px rgba(0, 0, 0, 0.5)' : undefined,
             }}
@@ -156,8 +150,8 @@ export function LetterStationeryCard({
             }`}
           >
             <p
-              className={`font-serif font-semibold break-words max-w-full ${
-                compact ? 'text-[0.84rem] leading-tight' : 'text-[1.06rem] sm:text-[1.16rem] leading-tight'
+              className={`font-display font-bold break-words max-w-full ${
+                compact ? 'text-[0.92rem] leading-tight' : 'text-[1.08rem] sm:text-[1.18rem] leading-tight'
               }`}
               style={{
                 color: template.inkColor,
@@ -168,8 +162,8 @@ export function LetterStationeryCard({
             </p>
             <time
               dateTime={Number.isNaN(Date.parse(letter.created_at)) ? undefined : letter.created_at}
-              className={`font-medium tabular-nums mt-0.5 ${
-                compact ? 'text-[0.68rem]' : 'text-[0.76rem]'
+              className={`font-sans font-bold tabular-nums mt-0.5 ${
+                compact ? 'text-[0.8rem]' : 'text-[0.875rem]'
               }`}
               style={{
                 color: template.inkMuted,

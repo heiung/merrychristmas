@@ -666,19 +666,19 @@ export function LiquidGlassTabBar({
             onKeyDown={(e) => handleKeyDown(e, index)}
             className={`relative z-[2] inline-flex items-center justify-center rounded-full whitespace-nowrap transition-[color,opacity,transform] duration-150 cursor-pointer active:scale-[0.96] motion-reduce:active:scale-100 ${
               isDesktop
-                ? 'min-h-[38px] gap-1.5 px-2.5 text-[0.82rem] font-medium lg:px-4 lg:text-[0.85rem]'
-                : 'min-h-[44px] gap-1 px-1 text-[0.74rem] font-medium [text-shadow:0_1px_4px_rgba(4,10,24,0.62)]'
+                ? 'min-h-[44px] gap-1.5 px-3 text-[0.95rem] font-bold lg:px-4 lg:text-[1rem]'
+                : 'min-h-[44px] gap-1 px-1.5 text-[0.875rem] font-bold [text-shadow:0_1px_4px_rgba(4,10,24,0.62)]'
             } ${
               isHighlighted
                 ? 'text-white drop-shadow-[0_1px_4px_rgba(4,10,24,0.45)]'
-                : 'text-white/78 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white'
+                : 'text-white/82 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white'
             }`}
           >
             <span>{tab.label}</span>
             {tab.badge && (
               <span
-                className={`tabular-nums rounded-full font-semibold leading-none transition-colors duration-150 ${
-                  isDesktop ? 'px-1.5 py-0.5 text-[11px]' : 'px-1 py-[1px] text-[10px]'
+                className={`tabular-nums rounded-full font-extrabold leading-none transition-colors duration-150 ${
+                  isDesktop ? 'px-2 py-0.5 text-[0.875rem]' : 'px-1.5 py-0.5 text-[0.75rem]'
                 } ${
                   isHighlighted
                     ? 'bg-white/26 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.4)]'

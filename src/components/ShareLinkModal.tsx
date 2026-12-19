@@ -205,7 +205,7 @@ export function ShareLinkModal({ letter, onClose, onPreviewLetter }: ShareLinkMo
         data-state={animState}
         onClick={onClose}
         aria-hidden="true"
-        className="modal-backdrop absolute inset-0 bg-[#0B0C0E]/38 backdrop-blur-sm"
+        className="modal-backdrop absolute inset-0 bg-[#050914]/50 backdrop-blur-sm"
       />
 
       {/* Dialog */}
@@ -215,29 +215,29 @@ export function ShareLinkModal({ letter, onClose, onPreviewLetter }: ShareLinkMo
         aria-modal="true"
         aria-labelledby={titleId}
         data-state={animState}
-        className="modal-surface scroll-contain relative max-h-[90vh] w-full max-w-[490px] overflow-y-auto rounded-[28px] border border-[#E6E8EE] bg-white p-6 text-[#0B0C0E] shadow-[0_28px_80px_rgba(11,12,14,0.18)] sm:p-7"
+        className="card-glass modal-surface scroll-contain relative max-h-[90vh] w-full max-w-[520px] overflow-y-auto p-6 sm:p-7"
       >
         <button
           type="button"
           onClick={onClose}
           aria-label="Đóng cửa sổ chia sẻ"
-          className="btn-wollo-outline absolute top-4 right-4 flex h-11 w-11 items-center justify-center rounded-xl cursor-pointer"
+          className="btn-outline absolute top-4 right-4 flex h-11 w-11 items-center justify-center rounded-xl cursor-pointer"
         >
-          <X className="h-5 w-5" strokeWidth={1.7} aria-hidden="true" />
+          <X className="h-5 w-5" strokeWidth={1.85} aria-hidden="true" />
         </button>
 
         {/* Celebratory crest */}
         <div className="flex flex-col items-center pt-2 text-center">
           <div
             aria-hidden="true"
-            className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FFD428] text-[#0B0C0E] shadow-[0_10px_26px_rgba(255,212,40,0.42)]"
+            className="btn-crimson flex h-14 w-14 items-center justify-center rounded-2xl text-[#FFE184]"
           >
-            <Sparkles className="h-6 w-6" strokeWidth={1.8} />
+            <Sparkles className="h-6 w-6" strokeWidth={1.9} />
           </div>
 
           <span
             aria-hidden="true"
-            className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#F6F7F9] px-3 py-1 text-[0.72rem] font-semibold text-[#525660]"
+            className="eyebrow-pill mt-3"
           >
             <span
               className="h-2.5 w-2.5 rounded-full border border-black/15"
@@ -248,26 +248,26 @@ export function ShareLinkModal({ letter, onClose, onPreviewLetter }: ShareLinkMo
 
           <h2
             id={titleId}
-            className="mt-3 font-display text-[1.55rem] font-medium tracking-[-0.025em] text-[#0B0C0E] leading-tight text-balance"
+            className="mt-3 font-display text-[1.65rem] font-bold tracking-[-0.015em] text-[#C41E2E] leading-tight text-balance"
           >
             Lá thư đã treo lên cây
           </h2>
 
-          <p className="mt-1.5 text-[0.92rem] text-[#525660] break-words max-w-full">
+          <p className="mt-1.5 text-[1.05rem] font-bold text-[#3D2B2D] break-words max-w-full">
             {`Gửi ${displayedLetter.recipient} · từ ${displayedLetter.sender}`}
           </p>
 
-          <p className="mt-2 text-[0.8125rem] text-[#6E7482] text-pretty">
+          <p className="mt-2 text-[1rem] font-semibold text-[#5E494C] text-pretty">
             Sao chép liên kết riêng bên dưới và gửi tới người thương để họ mở phong bì ngay trên cây thông 3D.
           </p>
         </div>
 
         {/* Share URL Box */}
-        <div className="mt-5 rounded-2xl border border-[#E6E8EE] bg-[#F6F7F9] px-4 py-3.5">
-          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6A24FA]">
+        <div className="mt-5 rounded-2xl border-2 border-[#E7D5D8] bg-[#FFF5F6] px-4 py-3.5">
+          <p className="field-label mb-1.5">
             Liên kết riêng của lá thư
           </p>
-          <p className="font-mono text-[0.85rem] text-[#0B0C0E] [overflow-wrap:anywhere] select-all leading-relaxed">
+          <p className="font-mono text-[0.95rem] font-semibold text-[#1E1415] [overflow-wrap:anywhere] select-all leading-relaxed">
             {shareUrl}
           </p>
         </div>
@@ -278,16 +278,16 @@ export function ShareLinkModal({ letter, onClose, onPreviewLetter }: ShareLinkMo
             ref={copyBtnRef}
             type="button"
             onClick={handleCopy}
-            className="btn-wollo-violet inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 px-5 text-[0.94rem] font-medium cursor-pointer"
+            className="btn-crimson inline-flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-xl px-5 text-[1.05rem] font-extrabold cursor-pointer"
           >
             {copyStatus === 'copied' ? (
               <>
-                <Check className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden="true" />
+                <Check className="h-[18px] w-[18px]" strokeWidth={2.2} aria-hidden="true" />
                 <span>Đã sao chép liên kết</span>
               </>
             ) : (
               <>
-                <Copy className="h-[18px] w-[18px]" strokeWidth={1.7} aria-hidden="true" />
+                <Copy className="h-[18px] w-[18px]" strokeWidth={1.85} aria-hidden="true" />
                 <span>Sao chép liên kết</span>
               </>
             )}
@@ -297,43 +297,43 @@ export function ShareLinkModal({ letter, onClose, onPreviewLetter }: ShareLinkMo
             <button
               type="button"
               onClick={handleNativeShare}
-              className="btn-wollo-outline inline-flex min-h-[48px] items-center justify-center gap-2 px-5 text-[0.92rem] font-medium cursor-pointer"
+              className="btn-outline inline-flex min-h-[52px] items-center justify-center gap-2 px-5 text-[1rem] font-bold cursor-pointer"
             >
-              <Share2 className="h-[18px] w-[18px]" strokeWidth={1.7} aria-hidden="true" />
+              <Share2 className="h-[18px] w-[18px]" strokeWidth={1.85} aria-hidden="true" />
               <span>Chia sẻ…</span>
             </button>
           )}
         </div>
 
         {/* Accessible live region for copy status */}
-        <div aria-live="polite" className="mt-2 min-h-[20px] text-center text-[0.8125rem]">
+        <div aria-live="polite" className="mt-2.5 min-h-[24px] text-center text-[1rem]">
           {copyStatus === 'copied' && (
-            <span className="font-medium text-[#047857]">
+            <span className="font-bold text-[#173B2D]">
               Đã sao chép liên kết vào bộ nhớ tạm.
             </span>
           )}
           {copyStatus === 'error' && (
-            <span className="font-medium text-red-600">
+            <span className="font-bold text-[#B01626]">
               Không thể sao chép tự động — hãy chạm chọn đường dẫn ở trên để sao chép.
             </span>
           )}
         </div>
 
         {/* Secondary Navigation */}
-        <div className="mt-3 flex flex-wrap items-center justify-center gap-2.5 border-t border-[#ECEDF2] pt-4">
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-2.5 border-t border-[#F2C6CB]/70 pt-4">
           <button
             type="button"
             onClick={() => onPreviewLetter(displayedLetter)}
-            className="btn-wollo-outline inline-flex min-h-[44px] items-center justify-center gap-2 px-4 text-[0.875rem] font-medium cursor-pointer"
+            className="btn-outline inline-flex min-h-[48px] items-center justify-center gap-2 px-5 text-[1rem] font-bold cursor-pointer"
           >
-            <BookOpen className="h-4 w-4" strokeWidth={1.7} aria-hidden="true" />
+            <BookOpen className="h-4 w-4" strokeWidth={1.85} aria-hidden="true" />
             <span>Đọc lại thư</span>
           </button>
 
           <button
             type="button"
             onClick={onClose}
-            className="btn-wollo-outline inline-flex min-h-[44px] items-center justify-center px-4 text-[0.875rem] font-medium cursor-pointer"
+            className="btn-outline inline-flex min-h-[48px] items-center justify-center px-5 text-[1rem] font-bold cursor-pointer"
           >
             Quay lại cây thông
           </button>

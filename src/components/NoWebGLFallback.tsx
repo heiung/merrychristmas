@@ -167,14 +167,14 @@ export function NoWebGLFallback({
   reason = 'unsupported',
 }: NoWebGLFallbackProps) {
   return (
-    <div className="scroll-contain relative h-full w-full overflow-y-auto bg-white px-5 pt-24 pb-28 text-[#0B0C0E] sm:px-8 sm:pt-28 md:pb-12">
+    <div className="scroll-contain relative h-full w-full overflow-y-auto bg-[#FFFDF9] px-5 pt-24 pb-28 text-[#241718] sm:px-8 sm:pt-28 md:pb-12">
       <div className="mx-auto flex w-full max-w-[920px] flex-col items-center">
         {/* Subtle reason banner */}
         <div
           role="status"
-          className="mb-6 inline-flex max-w-xl items-center gap-2.5 rounded-full border border-[#E6E8EE] bg-[#F6F7F9] px-4 py-2 text-[0.8125rem] text-[#525660]"
+          className="mb-6 inline-flex max-w-xl items-center gap-2.5 rounded-2xl border border-[#F2C2C7] bg-[#FFF0F1] px-4 py-2.5 text-[1rem] font-semibold text-[#A81624]"
         >
-          <Info className="h-4 w-4 shrink-0 text-[#6A24FA]" strokeWidth={1.7} aria-hidden="true" />
+          <Info className="h-5 w-5 shrink-0 text-[#C41E2E]" strokeWidth={1.85} aria-hidden="true" />
           <span>
             {reason === 'context-lost'
               ? 'Ngữ cảnh đồ họa 3D tạm gián đoạn — bạn vẫn có thể đọc và viết thư ngay bên dưới.'
@@ -184,14 +184,14 @@ export function NoWebGLFallback({
 
         {/* Hero illustration inside dark night showcase frame */}
         <section className="w-full text-center">
-          <div className="winter-backdrop mx-auto max-w-[380px] rounded-[24px] p-4 shadow-[0_18px_48px_rgba(11,12,14,0.16)]">
+          <div className="winter-backdrop mx-auto max-w-[380px] rounded-[24px] p-4 shadow-[0_18px_48px_rgba(5,9,20,0.22)]">
             <WinterTreeIllustration />
           </div>
 
-          <h2 className="mt-6 font-display text-[1.9rem] font-medium tracking-[-0.03em] text-[#0B0C0E] leading-tight text-balance sm:text-[2.3rem]">
+          <h2 className="mt-6 font-display text-[2rem] font-extrabold tracking-[-0.015em] text-[#C41E2E] leading-tight text-balance sm:text-[2.45rem]">
             Cây Thông Thư Giáng Sinh
           </h2>
-          <p className="mx-auto mt-2.5 max-w-lg text-[0.94rem] leading-relaxed text-[#525660] text-pretty">
+          <p className="mx-auto mt-2.5 max-w-lg text-[1.05rem] font-semibold leading-relaxed text-[#2D1D1F] text-pretty">
             Chọn mẫu giấy sang trọng, viết lời chúc ấm áp và chia sẻ liên kết riêng cho những người bạn yêu thương trong mùa lễ 2026.
           </p>
 
@@ -199,9 +199,9 @@ export function NoWebGLFallback({
             <button
               type="button"
               onClick={onOpenComposer}
-              className="btn-wollo-violet inline-flex min-h-[48px] items-center justify-center gap-2.5 px-7 text-[0.94rem] font-medium cursor-pointer"
+              className="btn-crimson inline-flex min-h-[54px] items-center justify-center gap-2.5 rounded-full px-8 text-[1.1rem] font-extrabold cursor-pointer"
             >
-              <Feather className="h-[18px] w-[18px]" strokeWidth={1.7} aria-hidden="true" />
+              <Feather className="h-5 w-5 text-[#FFE184]" strokeWidth={1.85} aria-hidden="true" />
               <span>Viết thư Giáng sinh</span>
             </button>
           </div>
@@ -214,22 +214,22 @@ export function NoWebGLFallback({
         >
           <div className="mb-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <MailOpen className="h-5 w-5 text-[#6A24FA]" strokeWidth={1.7} aria-hidden="true" />
+              <MailOpen className="h-5 w-5 text-[#C41E2E]" strokeWidth={1.85} aria-hidden="true" />
               <h3
                 id="fallback-letters-heading"
-                className="font-display text-[1.25rem] font-medium tracking-[-0.02em] text-[#0B0C0E]"
+                className="font-display text-[1.35rem] font-bold tracking-[-0.015em] text-[#C41E2E]"
               >
                 Những lá thư đang treo trên cây
               </h3>
             </div>
-            <span className="tabular-nums rounded-full bg-[#FFD428] px-3 py-1 text-[0.76rem] font-semibold text-[#0B0C0E]">
+            <span className="eyebrow-pill tabular-nums">
               {`${letters.length} lá thư`}
             </span>
           </div>
 
           {letters.length === 0 ? (
-            <div className="rounded-2xl border border-[#E6E8EE] bg-[#F6F7F9] p-8 text-center">
-              <p className="text-[0.95rem] text-[#525660]">
+            <div className="rounded-2xl border border-[#F2C6CB] bg-[#FFF5F6] p-8 text-center">
+              <p className="text-[1rem] font-semibold text-[#4A383A]">
                 Chưa có lá thư nào. Hãy viết lời chúc đầu tiên để mở màn mùa lễ!
               </p>
             </div>
@@ -244,7 +244,7 @@ export function NoWebGLFallback({
                     <button
                       type="button"
                       onClick={() => onSelectLetter(item)}
-                      className="flex min-h-[84px] w-full items-center gap-4 rounded-2xl border border-[#E6E8EE] bg-[#F6F7F9] p-4 text-left transition-[transform,border-color,background-color] duration-150 cursor-pointer active:scale-[0.98] motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:border-[#6A24FA] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white"
+                      className="flex min-h-[88px] w-full items-center gap-4 rounded-2xl border-2 border-[#EED9DC] bg-white p-4 text-left transition-[transform,border-color,background-color] duration-150 cursor-pointer active:scale-[0.98] motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:border-[#C41E2E] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[#FFF5F6]"
                     >
                       <span
                         aria-hidden="true"
@@ -259,22 +259,22 @@ export function NoWebGLFallback({
 
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <span className="font-display text-[1.06rem] font-medium text-[#0B0C0E] truncate">
+                          <span className="font-display text-[1.1rem] font-bold text-[#241718] truncate">
                             {`Gửi ${item.recipient}`}
                           </span>
                           {item.isSample && (
-                            <span className="shrink-0 rounded-full border border-[#E2E5EC] bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#525660]">
+                            <span className="shrink-0 rounded-full border border-[#F2C2C7] bg-[#FFF0F1] px-2.5 py-0.5 text-[0.875rem] font-bold text-[#A81624]">
                               Mẫu
                             </span>
                           )}
                         </div>
-                        <p className="mt-0.5 text-[0.83rem] text-[#525660] truncate">
+                        <p className="mt-0.5 text-[1rem] font-semibold text-[#4A383A] truncate">
                           {`Từ ${item.sender} · ${template.name}`}
                         </p>
                         {formattedDate && (
                           <time
                             dateTime={item.created_at}
-                            className="mt-0.5 block text-[0.75rem] text-[#6E7482] tabular-nums"
+                            className="mt-0.5 block text-[0.9rem] font-bold text-[#6E565A] tabular-nums"
                           >
                             {formattedDate}
                           </time>

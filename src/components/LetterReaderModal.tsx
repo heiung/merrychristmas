@@ -207,16 +207,15 @@ export function LetterReaderModal({ letter, onClose, onReply }: LetterReaderModa
           {`Thư gửi ${displayedLetter.recipient} từ ${displayedLetter.sender}`}
         </h2>
 
-        {/* Detached Top-Right Circular Liquid Glass Close Button */}
+        {/* Detached Top-Right Circular Crimson Close Button */}
         <button
           ref={closeBtnRef}
           type="button"
           onClick={onClose}
           aria-label="Đóng lá thư"
-          {...btnLiquidHandlers}
-          className="lg-icon-btn pointer-events-auto absolute top-[max(1rem,env(safe-area-inset-top,0px))] right-[max(1rem,env(safe-area-inset-right,0px))] z-10 flex h-11 w-11 items-center justify-center rounded-full cursor-pointer"
+          className="btn-crimson pointer-events-auto absolute top-[max(1rem,env(safe-area-inset-top,0px))] right-[max(1rem,env(safe-area-inset-right,0px))] z-10 flex h-12 w-12 items-center justify-center rounded-full text-white cursor-pointer"
         >
-          <X className="relative z-[2] h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
+          <X className="relative z-[2] h-5 w-5" strokeWidth={2} aria-hidden="true" />
         </button>
 
         {/* Frameless Physical Letter Card floating directly over the 3D tree */}
@@ -232,7 +231,7 @@ export function LetterReaderModal({ letter, onClose, onReply }: LetterReaderModa
           <button
             type="button"
             onClick={handleCopyLink}
-            className="lg-inner-dock-btn inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full px-4 text-[0.84rem] font-medium text-white/92 whitespace-nowrap cursor-pointer"
+            className="lg-inner-dock-btn inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-4 text-[1rem] font-bold text-white/95 whitespace-nowrap cursor-pointer"
           >
             {copyStatus === 'copied' ? (
               <>
@@ -241,7 +240,7 @@ export function LetterReaderModal({ letter, onClose, onReply }: LetterReaderModa
               </>
             ) : (
               <>
-                <Link2 className="h-4 w-4 text-white/82" strokeWidth={1.75} aria-hidden="true" />
+                <Link2 className="h-4 w-4 text-white/85" strokeWidth={1.8} aria-hidden="true" />
                 <span>Sao chép liên kết</span>
               </>
             )}
@@ -251,9 +250,9 @@ export function LetterReaderModal({ letter, onClose, onReply }: LetterReaderModa
             type="button"
             onClick={() => onReply(displayedLetter.sender)}
             {...btnLiquidHandlers}
-            className="lg-violet-pill inline-flex min-h-[42px] items-center justify-center gap-2 px-[18px] text-[0.84rem] font-medium whitespace-nowrap cursor-pointer"
+            className="lg-crimson-pill inline-flex min-h-[44px] items-center justify-center gap-2 px-5 text-[1rem] font-extrabold whitespace-nowrap cursor-pointer"
           >
-            <Feather className="relative z-[2] h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            <Feather className="relative z-[2] h-4 w-4" strokeWidth={1.85} aria-hidden="true" />
             <span className="relative z-[2]">Viết thư hồi đáp</span>
           </button>
         </div>
@@ -269,7 +268,7 @@ export function LetterReaderModal({ letter, onClose, onReply }: LetterReaderModa
         {copyStatus === 'error' && (
           <span
             role="status"
-            className="pointer-events-auto mt-2 rounded-full border border-red-400/35 bg-[#2A0E14]/85 px-3.5 py-1 text-[0.78rem] font-medium text-red-200 backdrop-blur-md"
+            className="alert-error pointer-events-auto mt-2.5 rounded-full px-4 py-1.5"
           >
             Chưa sao chép được liên kết
           </span>

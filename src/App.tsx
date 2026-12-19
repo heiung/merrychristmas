@@ -125,7 +125,7 @@ function SceneLoadingBackdrop() {
         />
         <circle cx="24" cy="24" r="4.5" fill="#FFF7DF" />
       </svg>
-      <p className="font-serif text-xl tracking-wide text-snow/90">
+      <p className="font-display text-xl font-bold tracking-wide text-snow/90">
         Đang thắp sáng cây thông…
       </p>
     </div>
@@ -439,7 +439,7 @@ export function App() {
   }, [openingSlug, isAnyModalOpen, activeTab]);
 
   return (
-    <div className="relative h-dvh w-full overflow-hidden bg-[#050914] text-[#0B0C0E]">
+    <div className="relative h-dvh w-full overflow-hidden bg-[#050914] text-[#241718]">
       <WolloNavbar
         activeTab={activeTab}
         letterCount={allLetters.length}
@@ -484,7 +484,7 @@ export function App() {
             )}
           </div>
         ) : (
-          <div className="absolute inset-0 bg-white">
+          <div className="absolute inset-0 bg-[#FFFDF9]">
             <Suspense fallback={<SceneLoadingBackdrop />}>
               <NoWebGLFallback
                 letters={allLetters}

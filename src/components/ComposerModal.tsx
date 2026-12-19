@@ -321,7 +321,7 @@ export function ComposerModal({
         data-state={animState}
         onClick={requestClose}
         aria-hidden="true"
-        className="modal-backdrop absolute inset-0 bg-[#0B0C0E]/38 backdrop-blur-sm"
+        className="modal-backdrop absolute inset-0 bg-[#050914]/50 backdrop-blur-sm"
       />
 
       {/* Dialog Surface */}
@@ -331,18 +331,18 @@ export function ComposerModal({
         aria-modal="true"
         aria-labelledby={titleId}
         data-state={animState}
-        className="modal-surface relative flex h-full w-full flex-col overflow-hidden bg-white text-[#0B0C0E] shadow-[0_28px_80px_rgba(11,12,14,0.18)] sm:h-auto sm:max-h-[92vh] sm:max-w-[1040px] sm:rounded-[28px] sm:border sm:border-[#E6E8EE]"
+        className="modal-surface relative flex h-full w-full flex-col overflow-hidden bg-[#FFFDF9] text-[#241718] shadow-[0_28px_80px_rgba(5,9,20,0.44)] sm:h-auto sm:max-h-[92vh] sm:max-w-[1040px] sm:rounded-[28px] sm:border sm:border-[#F2C6CB]/85"
       >
         {/* Header */}
-        <header className="flex shrink-0 items-center justify-between gap-4 border-b border-[#ECEDF2] px-5 py-4 sm:px-7">
+        <header className="flex shrink-0 items-center justify-between gap-4 border-b border-[#F2C6CB]/70 px-5 py-4 sm:px-7">
           <div className="min-w-0">
             <h2
               id={titleId}
-              className="font-display text-[1.35rem] font-medium tracking-[-0.025em] text-[#0B0C0E] leading-tight sm:text-[1.6rem]"
+              className="font-display text-[1.5rem] font-bold tracking-[-0.015em] text-[#C41E2E] leading-tight sm:text-[1.7rem]"
             >
               Viết thư Giáng sinh
             </h2>
-            <p className="mt-0.5 text-[0.8125rem] text-[#525660]">
+            <p className="mt-1 text-[1rem] font-semibold text-[#4A383A]">
               Chọn mẫu giấy, viết lời chúc và treo lên cây thông 3D
             </p>
           </div>
@@ -351,9 +351,9 @@ export function ComposerModal({
             onClick={requestClose}
             disabled={isSubmitting}
             aria-label="Đóng cửa sổ soạn thư"
-            className="btn-wollo-outline flex h-11 w-11 shrink-0 items-center justify-center rounded-xl cursor-pointer disabled:opacity-50"
+            className="btn-outline flex h-11 w-11 shrink-0 items-center justify-center rounded-xl cursor-pointer disabled:opacity-50"
           >
-            <X className="h-5 w-5" strokeWidth={1.7} aria-hidden="true" />
+            <X className="h-5 w-5" strokeWidth={1.85} aria-hidden="true" />
           </button>
         </header>
 
@@ -362,23 +362,23 @@ export function ComposerModal({
           <div
             role="alertdialog"
             aria-label="Xác nhận bỏ bản nháp"
-            className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#F45197]/30 bg-[#FFF2F7] px-5 py-3 sm:px-7"
+            className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#F0B4BC] bg-[#FFF0F1] px-5 py-3 sm:px-7"
           >
-            <p className="text-[0.875rem] font-medium text-[#0B0C0E]">
+            <p className="text-[1rem] font-bold text-[#B01626]">
               Bỏ bản nháp? Nội dung bạn đang viết sẽ không được lưu.
             </p>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setConfirmDiscard(false)}
-                className="btn-wollo-outline min-h-[40px] rounded-xl px-4 text-[0.85rem] font-medium cursor-pointer"
+                className="btn-outline min-h-[44px] rounded-xl px-4 text-[1rem] font-bold cursor-pointer"
               >
                 Tiếp tục viết
               </button>
               <button
                 type="button"
                 onClick={forceClose}
-                className="min-h-[40px] rounded-xl bg-[#D92D6F] px-4 text-[0.85rem] font-medium text-white transition-colors cursor-pointer active:scale-[0.97] motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[#BE235E]"
+                className="btn-crimson min-h-[44px] rounded-xl px-4 text-[1rem] font-extrabold cursor-pointer"
               >
                 Đóng
               </button>
@@ -387,24 +387,24 @@ export function ComposerModal({
         )}
 
         {/* Mobile Segmented Toggle */}
-        <div className="shrink-0 border-b border-[#ECEDF2] px-5 py-3 md:hidden">
+        <div className="shrink-0 border-b border-[#F2C6CB]/70 px-5 py-3 md:hidden">
           <div
             role="tablist"
             aria-label="Chuyển đổi soạn thư và xem trước"
-            className="grid grid-cols-2 gap-1 rounded-2xl bg-[#F6F7F9] p-1"
+            className="grid grid-cols-2 gap-1 rounded-2xl border border-[#F2C2C7] bg-[#FFF0F1] p-1"
           >
             <button
               type="button"
               role="tab"
               aria-selected={mobileTab === 'write'}
               onClick={() => setMobileTab('write')}
-              className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl text-[0.875rem] font-medium transition-[background-color,color,transform] duration-150 cursor-pointer active:scale-[0.97] motion-reduce:active:scale-100 ${
+              className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl text-[1rem] font-bold transition-[background-color,color,transform] duration-150 cursor-pointer active:scale-[0.97] motion-reduce:active:scale-100 ${
                 mobileTab === 'write'
-                  ? 'bg-[#0B0C0E] text-white'
-                  : 'text-[#525660]'
+                  ? 'bg-[#C41E2E] text-white'
+                  : 'text-[#A81624]'
               }`}
             >
-              <PenLine className="h-4 w-4" strokeWidth={1.7} aria-hidden="true" />
+              <PenLine className="h-4 w-4" strokeWidth={1.85} aria-hidden="true" />
               <span>Soạn thư</span>
             </button>
             <button
@@ -412,13 +412,13 @@ export function ComposerModal({
               role="tab"
               aria-selected={mobileTab === 'preview'}
               onClick={() => setMobileTab('preview')}
-              className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl text-[0.875rem] font-medium transition-[background-color,color,transform] duration-150 cursor-pointer active:scale-[0.97] motion-reduce:active:scale-100 ${
+              className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl text-[1rem] font-bold transition-[background-color,color,transform] duration-150 cursor-pointer active:scale-[0.97] motion-reduce:active:scale-100 ${
                 mobileTab === 'preview'
-                  ? 'bg-[#0B0C0E] text-white'
-                  : 'text-[#525660]'
+                  ? 'bg-[#C41E2E] text-white'
+                  : 'text-[#A81624]'
               }`}
             >
-              <Eye className="h-4 w-4" strokeWidth={1.7} aria-hidden="true" />
+              <Eye className="h-4 w-4" strokeWidth={1.85} aria-hidden="true" />
               <span>Xem trước</span>
             </button>
           </div>
@@ -438,11 +438,11 @@ export function ComposerModal({
               {submitError && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[0.875rem] text-red-900"
+                  className="alert-error flex items-start gap-2.5"
                 >
                   <AlertCircle
-                    className="mt-0.5 h-4.5 w-4.5 shrink-0 text-red-600"
-                    strokeWidth={1.7}
+                    className="mt-0.5 h-5 w-5 shrink-0 text-[#C41E2E]"
+                    strokeWidth={1.85}
                     aria-hidden="true"
                   />
                   <p className="leading-relaxed">{submitError}</p>
@@ -453,7 +453,7 @@ export function ComposerModal({
               <fieldset className="space-y-2.5">
                 <legend
                   id={templateGroupLabelId}
-                  className="text-[0.76rem] font-semibold uppercase tracking-[0.12em] text-[#525660]"
+                  className="field-label"
                 >
                   Chọn mẫu giấy
                 </legend>
@@ -473,10 +473,10 @@ export function ComposerModal({
                         tabIndex={selected ? 0 : -1}
                         onClick={() => setTemplate(item.id)}
                         onKeyDown={(event) => handleTemplateKeyDown(event, index)}
-                        className={`group relative flex min-h-[64px] flex-col justify-between rounded-2xl border p-2.5 text-left transition-[transform,border-color,background-color,box-shadow] duration-150 cursor-pointer active:scale-[0.97] motion-reduce:active:scale-100 ${
+                        className={`group relative flex min-h-[76px] flex-col justify-between rounded-2xl border-2 p-3 text-left transition-[transform,border-color,background-color,box-shadow] duration-150 cursor-pointer active:scale-[0.97] motion-reduce:active:scale-100 ${
                           selected
-                            ? 'border-[#6A24FA] bg-white shadow-[0_0_0_2px_rgba(106,36,250,0.16)]'
-                            : 'border-[#E6E8EE] bg-[#F6F7F9] [@media(hover:hover)_and_(pointer:fine)]:hover:border-[#C2C7D4] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white'
+                            ? 'border-[#C41E2E] bg-white shadow-[0_0_0_2px_rgba(196,30,46,0.16)]'
+                            : 'border-[#EED9DC] bg-white/80 [@media(hover:hover)_and_(pointer:fine)]:hover:border-[#C41E2E] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white'
                         }`}
                       >
                         <div className="flex w-full items-center justify-between gap-2">
@@ -494,17 +494,17 @@ export function ComposerModal({
                             {selected && (
                               <span
                                 aria-hidden="true"
-                                className="flex h-4.5 w-4.5 items-center justify-center rounded-full bg-[#6A24FA] text-white"
+                                className="flex h-5 w-5 items-center justify-center rounded-full bg-[#C41E2E] text-white"
                               >
-                                <Check className="h-2.5 w-2.5" strokeWidth={2.5} />
+                                <Check className="h-3 w-3" strokeWidth={2.6} />
                               </span>
                             )}
                           </span>
                         </div>
-                        <span className="mt-2 text-[0.78rem] font-semibold text-[#0B0C0E] leading-tight">
+                        <span className="mt-2 font-display text-[1rem] font-bold text-[#A81624] leading-tight">
                           {item.name}
                         </span>
-                        <span className="mt-0.5 text-[0.68rem] text-[#525660] leading-tight">
+                        <span className="mt-0.5 text-[0.9rem] font-semibold text-[#524042] leading-snug">
                           {item.subtitle}
                         </span>
                       </button>
@@ -518,12 +518,12 @@ export function ComposerModal({
                 <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor={recipientId}
-                    className="text-[0.875rem] font-medium text-[#0B0C0E]"
+                    className="field-label"
                   >
                     Tên người nhận
                   </label>
                   <span
-                    className="tabular-nums text-[0.78rem] text-[#6E7482]"
+                    className="tabular-nums text-[0.9375rem] font-bold text-[#6E565A]"
                     aria-live="off"
                   >
                     {`${recipient.length} / ${LETTER_LIMITS.recipientMax}`}
@@ -551,14 +551,12 @@ export function ComposerModal({
                   aria-invalid={Boolean(fieldErrors.recipient)}
                   aria-describedby={fieldErrors.recipient ? recipientErrId : undefined}
                   placeholder="Ví dụ: Minh Anh, Gia đình thương yêu…"
-                  className={`min-h-[46px] w-full rounded-xl border bg-[#F6F7F9] px-3.5 py-2.5 text-[16px] text-[#0B0C0E] placeholder:text-[#868C9B] transition-[border-color,background-color] duration-150 focus:bg-white ${
-                    fieldErrors.recipient
-                      ? 'border-red-500'
-                      : 'border-[#E6E8EE] focus:border-[#6A24FA]'
+                  className={`field-input ${
+                    fieldErrors.recipient ? 'border-[#B01626]' : ''
                   }`}
                 />
                 {fieldErrors.recipient && (
-                  <p id={recipientErrId} role="alert" className="text-[0.8125rem] text-red-600">
+                  <p id={recipientErrId} role="alert" className="text-[1rem] font-bold text-[#B01626]">
                     {fieldErrors.recipient}
                   </p>
                 )}
@@ -569,12 +567,12 @@ export function ComposerModal({
                 <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor={senderId}
-                    className="text-[0.875rem] font-medium text-[#0B0C0E]"
+                    className="field-label"
                   >
                     Tên người gửi
                   </label>
                   <span
-                    className="tabular-nums text-[0.78rem] text-[#6E7482]"
+                    className="tabular-nums text-[0.9375rem] font-bold text-[#6E565A]"
                     aria-live="off"
                   >
                     {`${sender.length} / ${LETTER_LIMITS.senderMax}`}
@@ -601,14 +599,12 @@ export function ComposerModal({
                   aria-invalid={Boolean(fieldErrors.sender)}
                   aria-describedby={fieldErrors.sender ? senderErrId : undefined}
                   placeholder="Ví dụ: Bảo Khang, Bạn thân của cậu…"
-                  className={`min-h-[46px] w-full rounded-xl border bg-[#F6F7F9] px-3.5 py-2.5 text-[16px] text-[#0B0C0E] placeholder:text-[#868C9B] transition-[border-color,background-color] duration-150 focus:bg-white ${
-                    fieldErrors.sender
-                      ? 'border-red-500'
-                      : 'border-[#E6E8EE] focus:border-[#6A24FA]'
+                  className={`field-input ${
+                    fieldErrors.sender ? 'border-[#B01626]' : ''
                   }`}
                 />
                 {fieldErrors.sender && (
-                  <p id={senderErrId} role="alert" className="text-[0.8125rem] text-red-600">
+                  <p id={senderErrId} role="alert" className="text-[1rem] font-bold text-[#B01626]">
                     {fieldErrors.sender}
                   </p>
                 )}
@@ -619,12 +615,12 @@ export function ComposerModal({
                 <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor={bodyId}
-                    className="text-[0.875rem] font-medium text-[#0B0C0E]"
+                    className="field-label"
                   >
                     Lời chúc Giáng sinh
                   </label>
                   <span
-                    className="tabular-nums text-[0.78rem] text-[#6E7482]"
+                    className="tabular-nums text-[0.9375rem] font-bold text-[#6E565A]"
                     aria-live="off"
                   >
                     {`${body.length} / ${LETTER_LIMITS.bodyMax}`}
@@ -651,29 +647,27 @@ export function ComposerModal({
                   aria-invalid={Boolean(fieldErrors.body)}
                   aria-describedby={fieldErrors.body ? bodyErrId : undefined}
                   placeholder="Viết những điều ấm áp bạn muốn gửi gắm trong mùa đông này…"
-                  className={`scroll-contain min-h-[140px] w-full resize-y rounded-xl border bg-[#F6F7F9] px-3.5 py-3 text-[16px] leading-relaxed text-[#0B0C0E] placeholder:text-[#868C9B] transition-[border-color,background-color] duration-150 focus:bg-white ${
-                    fieldErrors.body
-                      ? 'border-red-500'
-                      : 'border-[#E6E8EE] focus:border-[#6A24FA]'
+                  className={`field-input scroll-contain min-h-[160px] resize-y leading-[1.6] ${
+                    fieldErrors.body ? 'border-[#B01626]' : ''
                   }`}
                 />
                 {fieldErrors.body && (
-                  <p id={bodyErrId} role="alert" className="text-[0.8125rem] text-red-600">
+                  <p id={bodyErrId} role="alert" className="text-[1rem] font-bold text-[#B01626]">
                     {fieldErrors.body}
                   </p>
                 )}
               </div>
             </form>
 
-            {/* Right Column: Live Preview on crisp neutral gallery mat */}
+            {/* Right Column: Live Preview on warm-rose gallery mat */}
             <aside
               aria-label="Xem trước lá thư"
               className={`${mobileTab === 'preview' ? 'block' : 'hidden md:block'} md:sticky md:top-0`}
             >
-              <p className="mb-2.5 hidden text-[0.76rem] font-semibold uppercase tracking-[0.12em] text-[#525660] md:block">
+              <p className="field-label mb-2.5 hidden md:block">
                 Xem trước trực tiếp
               </p>
-              <div className="rounded-[22px] border border-[#E6E8EE] bg-[#F4F5F8] p-4 sm:p-5">
+              <div className="rounded-[22px] border border-[#F2C6CB] bg-[#FFF5F6] p-4 sm:p-5">
                 <LetterStationeryCard letter={previewLetter} compact />
               </div>
             </aside>
@@ -681,12 +675,12 @@ export function ComposerModal({
         </div>
 
         {/* Sticky Footer Action */}
-        <footer className="flex shrink-0 items-center justify-end gap-3 border-t border-[#ECEDF2] bg-white px-5 py-3.5 sm:px-7 pb-[max(0.95rem,env(safe-area-inset-bottom,0px))]">
+        <footer className="flex shrink-0 items-center justify-end gap-3 border-t border-[#F2C6CB]/70 bg-[#FFFDF9] px-5 py-3.5 sm:px-7 pb-[max(0.95rem,env(safe-area-inset-bottom,0px))]">
           <button
             type="button"
             onClick={requestClose}
             disabled={isSubmitting}
-            className="btn-wollo-outline hidden min-h-[48px] items-center justify-center px-5 text-[0.9rem] font-medium cursor-pointer disabled:opacity-50 sm:inline-flex"
+            className="btn-outline hidden min-h-[50px] items-center justify-center px-5 text-[1rem] font-bold cursor-pointer disabled:opacity-50 sm:inline-flex"
           >
             Hủy
           </button>
@@ -695,16 +689,16 @@ export function ComposerModal({
             form="composer-form"
             disabled={isSubmitting}
             aria-busy={isSubmitting}
-            className="btn-wollo-violet inline-flex min-h-[48px] w-full items-center justify-center gap-2 px-6 text-[0.94rem] font-medium cursor-pointer disabled:cursor-wait disabled:opacity-80 sm:w-auto sm:min-w-[216px]"
+            className="btn-crimson inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl px-6 text-[1.0625rem] font-extrabold cursor-pointer disabled:cursor-wait disabled:opacity-80 sm:w-auto sm:min-w-[230px]"
           >
             {isSubmitting ? (
               <>
-                <Loader2 className="h-[18px] w-[18px] animate-spin" strokeWidth={1.75} aria-hidden="true" />
+                <Loader2 className="h-[18px] w-[18px] animate-spin" strokeWidth={1.85} aria-hidden="true" />
                 <span>Đang gửi thư…</span>
               </>
             ) : (
               <>
-                <Send className="h-[17px] w-[17px]" strokeWidth={1.7} aria-hidden="true" />
+                <Send className="h-[18px] w-[18px]" strokeWidth={1.85} aria-hidden="true" />
                 <span>Gửi &amp; treo lên cây</span>
               </>
             )}
