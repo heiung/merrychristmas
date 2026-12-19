@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { LETTER_TEMPLATES, type LetterTemplate } from '../../data/templates';
 import { waitForPrimaryFonts } from '../../lib/fontLoader';
 import type { TemplateId } from '../../../shared/letterValidation';
+import { getEnvelopeSenderDisplay } from './envelopeSlots';
 
 const ENV_W = 768;
 const ENV_H = 524;
@@ -177,7 +178,7 @@ function drawPlainFromPhoto(canvas: HTMLCanvasElement, img: HTMLImageElement): v
 function renderInnerLetterCanvas(
   canvas: HTMLCanvasElement,
   template: TemplateId,
-  sender: string,
+  sender: string | null,
   recipient: string,
   bgImg?: HTMLImageElement,
 ): void {
@@ -198,7 +199,7 @@ function renderInnerLetterCanvas(
 
   // Live handwritten greeting & delicate prose hint so opening 3D letter matches the 2D card 1-to-1
   const recClean = recipient.normalize('NFC').trim() || 'Bạn thân yêu';
-  const senderClean = sender.normalize('NFC').trim() || 'Một người bạn';
+  const senderClean = getEnvelopeSenderDisplay(sender);
 
   ctx.save();
   ctx.textAlign = 'center';
@@ -214,7 +215,7 @@ function renderInnerLetterCanvas(
   ctx.strokeStyle = tpl.inkColor;
   ctx.lineCap = 'round';
   const lineWidths = [220, 242, 232, 206, 226, 168];
-  const rand = mulberry32(hashString(`${template}::${sender}::${recipient}`));
+  const rand = mulberry32(hashString(`${template}::${senderClean}::${recipient}`));
   for (let i = 0; i < lineWidths.length; i++) {
     const y = topY + 34 + i * 24;
     ctx.globalAlpha = 0.28;
@@ -246,12 +247,13 @@ function renderInnerLetterCanvas(
 function renderNameTagCanvas(
   canvas: HTMLCanvasElement,
   template: TemplateId,
-  sender: string,
+  sender: string | null,
 ): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const tpl = LETTER_TEMPLATES[template];
-  const rand = mulberry32(hashString(`tag::${template}::${sender}`));
+  const senderClean = getEnvelopeSenderDisplay(sender);
+  const rand = mulberry32(hashString(`tag::${template}::${senderClean}`));
 
   ctx.clearRect(0, 0, TAG_W, TAG_H);
 
@@ -297,7 +299,6 @@ function renderNameTagCanvas(
   ctx.fill();
 
   // Crisp "Từ:" label + auto-fitted sender name (Nunito + Fraunces, full Vietnamese diacritics)
-  const senderClean = sender.normalize('NFC').trim() || 'Bạn thân';
   const centerX = TAG_W * 0.5 + 10;
   const maxW = TAG_W - 52;
 
@@ -308,7 +309,7 @@ function renderNameTagCanvas(
   ctx.fillText('Từ:', centerX, 64);
 
   ctx.fillStyle = '#221105';
-  const candidateSizes = [36, 30, 25, 21];
+  const candidateSizes = [36, 30, 25, 21, 18];
   let chosenSize = candidateSizes[candidateSizes.length - 1];
   for (const size of candidateSizes) {
     ctx.font = `700 ${size}px "Fraunces", Georgia, serif`;
@@ -827,7 +828,7 @@ function bindFontRefreshOnce(): void {
  */
 export function getEnvelopeFrontTexture(
   template: TemplateId,
-  _sender?: string,
+  _sender?: string | null,
   _recipient?: string,
 ): THREE.CanvasTexture {
   const existing = frontCache.get(template);
@@ -1080,11 +1081,11 @@ export function getEnvelopeInteriorTexture(template: TemplateId): THREE.CanvasTe
  */
 export function getInnerLetterTexture(
   template: TemplateId,
-  sender = '',
+  sender: string | null = null,
   recipient = '',
 ): THREE.CanvasTexture {
   bindFontRefreshOnce();
-  const safeSender = sender.normalize('NFC');
+  const safeSender = getEnvelopeSenderDisplay(sender);
   const safeRecipient = recipient.normalize('NFC');
   const key = `${template}::${safeSender}::${safeRecipient}`;
   const existing = innerCache.get(key);
@@ -1118,11 +1119,11 @@ export function getInnerLetterTexture(
  * displaying `"Từ: <sender>"` matching the reference gift tags.
  */
 export function getNameTagTexture(
-  sender: string,
+  sender: string | null,
   template: TemplateId,
 ): THREE.CanvasTexture {
   bindFontRefreshOnce();
-  const safeSender = sender.normalize('NFC');
+  const safeSender = getEnvelopeSenderDisplay(sender);
   const key = `${template}::${safeSender}`;
   const existing = tagCache.get(key);
   if (existing) return existing.texture;

@@ -2,8 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { LETTER_TEMPLATES } from '../../data/templates';
-import type { LetterRecord } from '../../../shared/letterValidation';
-import type { ActiveLetterPlacement } from '../../types/scene';
+import type { EnvelopePlacement, TreeEnvelopeItem } from '../../types/scene';
 import {
   getCenterpieceTextures,
   getEnvelopeBackTexture,
@@ -15,12 +14,13 @@ import {
 } from './envelopeTextures';
 
 export interface Envelope3DProps {
-  placement: ActiveLetterPlacement;
+  placement: EnvelopePlacement;
   isHovered: boolean;
+  isFocused?: boolean;
   isOpening: boolean;
   reducedMotion: boolean;
-  onHoverChange: (letter: LetterRecord | null) => void;
-  onSelect: (placement: ActiveLetterPlacement) => void;
+  onHoverChange: (envelope: TreeEnvelopeItem | null) => void;
+  onSelect: (placement: EnvelopePlacement) => void;
   onOpenComplete: () => void;
 }
 
@@ -247,14 +247,15 @@ function buildRibbonTailGeo(isTwine: boolean): THREE.ExtrudeGeometry {
 export function Envelope3D({
   placement,
   isHovered,
+  isFocused = false,
   isOpening,
   reducedMotion,
   onHoverChange,
   onSelect,
   onOpenComplete,
 }: Envelope3DProps) {
-  const { letter, anchor, isHighlighted } = placement;
-  const tpl = LETTER_TEMPLATES[letter.template];
+  const { envelope, anchor } = placement;
+  const tpl = LETTER_TEMPLATES[envelope.template];
 
   const flapH = ENV_H * tpl.flapTipRatio;
   const shoulderDrop = ENV_H * tpl.flapShoulderRatio;
@@ -303,15 +304,15 @@ export function Envelope3D({
   // Shared cached photorealistic textures (disposed globally by HangingLettersGroup on unmount)
   const textures = useMemo(() => {
     return {
-      front: getEnvelopeFrontTexture(letter.template, letter.sender, letter.recipient),
-      back: getEnvelopeBackTexture(letter.template),
-      interior: getEnvelopeInteriorTexture(letter.template),
-      inner: getInnerLetterTexture(letter.template, letter.sender, letter.recipient),
-      nameTag: getNameTagTexture(letter.sender, letter.template),
-      centerpiece: getCenterpieceTextures(letter.template),
+      front: getEnvelopeFrontTexture(envelope.template, envelope.senderName, envelope.recipientName),
+      back: getEnvelopeBackTexture(envelope.template),
+      interior: getEnvelopeInteriorTexture(envelope.template),
+      inner: getInnerLetterTexture(envelope.template, envelope.senderName, envelope.recipientName),
+      nameTag: getNameTagTexture(envelope.senderName, envelope.template),
+      centerpiece: getCenterpieceTextures(envelope.template),
       bump: getEnvelopeBumpTexture(),
     };
-  }, [letter.template, letter.sender, letter.recipient]);
+  }, [envelope.template, envelope.senderName, envelope.recipientName]);
 
   // Local 3D geometries (disposed cleanly on unmount)
   const geometries = useMemo(() => {
@@ -693,14 +694,15 @@ export function Envelope3D({
 
     const p = openProgressRef.current;
 
-    // 2. Smooth hover interpolation
-    const hoverTarget = isHovered || isOpening ? 1 : 0;
+    // 2. Smooth hover / keyboard focus interpolation
+    const isActive = isHovered || isFocused;
+    const hoverTarget = isActive || isOpening ? 1 : 0;
     const hoverLerp = reducedMotion ? 1 : 1 - Math.exp(-dt * 11);
     hoverAmtRef.current += (hoverTarget - hoverAmtRef.current) * hoverLerp;
     const h = hoverAmtRef.current;
 
-    // 3. Gentle pendulum sway around branch hook (calms smoothly on hover/open)
-    const swayTarget = isHovered || isOpening || reducedMotion ? 0 : 1;
+    // 3. Gentle pendulum sway around branch hook (calms smoothly on hover/focus/open)
+    const swayTarget = isActive || isOpening || reducedMotion ? 0 : 1;
     swayAmpRef.current += (swayTarget - swayAmpRef.current) * (1 - Math.exp(-dt * 6));
     const swayAmp = swayAmpRef.current;
 
@@ -714,7 +716,7 @@ export function Envelope3D({
     // 4. Envelope body hover lift, scale, subtle emissive warmth & camera-facing open twist
     if (envelopeBodyRef.current) {
       envelopeBodyRef.current.position.y = -HOOK_Y + h * 0.032;
-      const scaleTarget = 1 + (isHovered ? 0.09 : isOpening ? 0.11 : 0) * h;
+      const scaleTarget = 1 + (isActive ? 0.09 : isOpening ? 0.11 : 0) * h;
       envelopeBodyRef.current.scale.setScalar(scaleTarget);
 
       const faceBlend = easeOutCubic(Math.min(1, p / 0.28));
@@ -730,8 +732,8 @@ export function Envelope3D({
         (reducedMotion ? 1 : 1 - Math.exp(-dt * 12));
     }
 
-    // Warm emissive highlight on hover/highlight
-    const glowStrength = isHovered ? 0.18 : isHighlighted ? 0.075 : 0;
+    // Warm emissive highlight on pointer hover or keyboard focus
+    const glowStrength = isHovered ? 0.18 : isFocused ? 0.16 : 0;
     _tmpEmissive.copy(_darkEmissive).lerp(_warmEmissive, glowStrength);
     materials.frontMat.emissive.copy(_tmpEmissive);
     materials.frontMat.emissiveIntensity = glowStrength;
@@ -791,14 +793,14 @@ export function Envelope3D({
     }
 
     // 7. Subtle warm gold aura halo & 6 rising sparkle motes
-    const showAura = isHighlighted || isHovered || h > 0.02;
+    const showAura = isActive || h > 0.02;
     if (auraRingRef.current) {
       auraRingRef.current.visible = showAura;
       if (showAura) {
         const pulse = reducedMotion
           ? 0.92
           : 0.72 + Math.sin(t * 2.4 + phaseSeed) * 0.22;
-        const baseOpacity = isHovered ? 0.44 : isHighlighted ? 0.3 : 0;
+        const baseOpacity = isHovered ? 0.44 : isFocused ? 0.4 : 0;
         const targetOpacity = Math.max(baseOpacity * pulse, h * 0.4);
         materials.auraMat.opacity +=
           (targetOpacity - materials.auraMat.opacity) * (1 - Math.exp(-dt * 9));
@@ -811,10 +813,10 @@ export function Envelope3D({
 
     const moteAlphaTarget = isHovered
       ? 0.92
-      : isHighlighted
+      : isFocused
         ? reducedMotion
-          ? 0.68
-          : 0.56 + Math.sin(t * 2.1 + phaseSeed) * 0.22
+          ? 0.78
+          : 0.7 + Math.sin(t * 2.1 + phaseSeed) * 0.2
         : 0;
     materials.moteMat.opacity +=
       (moteAlphaTarget - materials.moteMat.opacity) * (1 - Math.exp(-dt * 8));
@@ -850,7 +852,7 @@ export function Envelope3D({
     if (typeof document !== 'undefined') {
       document.body.style.cursor = 'pointer';
     }
-    onHoverChange(letter);
+    onHoverChange(envelope);
   };
 
   const handlePointerOut = (e: ThreeEvent<PointerEvent>) => {
