@@ -136,10 +136,14 @@ test.describe('Owner creates a Tree from Home (Ticket 05)', () => {
     const docCookie = await page.evaluate(() => document.cookie);
     expect(docCookie).not.toContain('ct_owners');
 
-    // Clicking "Xem cây của tôi" navigates to /cay/<slug>
+    // Clicking "Xem cây của tôi" navigates to /cay/<slug> in Owner view
     await readyDialog.getByRole('button', { name: 'Xem cây của tôi' }).click();
     await expect(page).toHaveURL(new RegExp(`/cay/${createdSlug}$`));
-    await expect(page.getByRole('heading', { level: 1, name: 'Cây thông của Duy' })).toBeVisible();
+    await expect(page.getByText('Cây của bạn', { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Chưa có lời chúc nào' }),
+    ).toBeVisible();
+    await expect(page.getByTestId('tree-status-pill')).toBeVisible();
 
     expect(pageErrors).toEqual([]);
   });

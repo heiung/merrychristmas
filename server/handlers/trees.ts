@@ -1,7 +1,11 @@
 import {
+  TREE_LIMITS,
+  TREE_SLUG_REGEX,
   validateCreateTreeInput,
   type CreateTreeResponse,
+  type GetTreeResponse,
   type TreeSummary,
+  type TreeViewerRole,
 } from '../../shared/treeValidation';
 import type { ServerClock } from '../clock';
 import type { ApiStore, StoredTreeRecord } from '../db/store';
@@ -11,7 +15,12 @@ import {
   type ApiRequest,
   type ApiResponse,
 } from '../http';
-import { buildSetOwnerCookieHeader } from '../ownerCookies';
+import {
+  buildRefreshOwnerCookieHeader,
+  buildSetOwnerCookieHeader,
+  getOwnerSecretForSlug,
+  isValidOwnerSecret,
+} from '../ownerCookies';
 import { enforceIpRateLimit } from '../rateLimit';
 import { generateRandomToken, sha256Hex } from '../security';
 
@@ -137,5 +146,81 @@ export async function handleCreateTree(
 
   return jsonResponse(500, {
     error: 'Không thể tạo đường dẫn cho cây thông. Vui lòng thử lại.',
+  });
+}
+
+export async function handleGetTreeBySlug(
+  req: ApiRequest,
+  rawSlugSegment: string,
+  ctx: TreesHandlerContext,
+): Promise<ApiResponse> {
+  if (req.method !== 'GET') {
+    return jsonResponse(
+      405,
+      { error: 'Phương thức không được hỗ trợ.' },
+      { headers: { Allow: 'GET' } },
+    );
+  }
+
+  let slug = '';
+  try {
+    slug = decodeURIComponent(rawSlugSegment).trim();
+  } catch {
+    return jsonResponse(400, { error: 'Mã liên kết cây thông không hợp lệ.' });
+  }
+
+  if (!TREE_SLUG_REGEX.test(slug)) {
+    return jsonResponse(400, { error: 'Mã liên kết cây thông không hợp lệ.' });
+  }
+
+  const store = await ctx.getStore();
+  if (!store) {
+    return jsonResponse(503, { error: MISSING_STORE_MESSAGE });
+  }
+
+  let tree: StoredTreeRecord | null;
+  try {
+    tree = await store.getTreeBySlug(slug);
+  } catch {
+    return jsonResponse(500, {
+      error: 'Không thể tải thông tin cây thông lúc này. Vui lòng thử lại sau.',
+    });
+  }
+
+  if (!tree) {
+    return jsonResponse(404, { error: 'Không tìm thấy cây thông này.' });
+  }
+
+  const candidateSecret = getOwnerSecretForSlug(req, tree.slug);
+  const isOwner = isValidOwnerSecret(candidateSecret, tree.ownerSecretHash);
+  const viewer: TreeViewerRole = isOwner ? 'owner' : 'guest';
+
+  const cookies: string[] = [];
+  if (isOwner) {
+    const refreshed = buildRefreshOwnerCookieHeader(req, ctx.env);
+    if (refreshed) {
+      cookies.push(refreshed);
+    }
+  }
+
+  const nowDate = ctx.clock.now();
+  const serverNow = nowDate.toISOString();
+  const unlockAtMs = Date.parse(tree.unlockAt);
+  const unlocked = Number.isFinite(unlockAtMs) && nowDate.getTime() >= unlockAtMs;
+
+  const body: GetTreeResponse = {
+    tree: toPublicTreeSummary(tree),
+    wishes: [],
+    capacity: TREE_LIMITS.capacity,
+    viewer,
+    unlocked,
+    unlockAt: tree.unlockAt,
+    serverNow,
+  };
+
+  return jsonResponse(200, body, {
+    cacheControl: 'no-store',
+    headers: { Vary: 'Cookie' },
+    cookies: cookies.length > 0 ? cookies : undefined,
   });
 }
