@@ -11,6 +11,8 @@ import {
   type ReactNode,
 } from 'react';
 import type { LetterRecord, TemplateId } from '../shared/letterValidation';
+import { formatUnlockDateVi } from '../shared/treeDates';
+import type { TreeSummary } from '../shared/treeValidation';
 import { SAMPLE_LETTERS } from './data/sampleLetters';
 import type {
   EnvelopePlacement,
@@ -20,9 +22,12 @@ import type {
 import { probeWebGLAndQuality } from './three/gpuTier';
 import { fetchLetterBySlug, loadSavedLetters, saveLocalLetter } from './lib/lettersApi';
 import { soundEngine } from './lib/soundEngine';
+import { buildTreePath } from './lib/treesApi';
 import { useReducedMotion } from './hooks/useReducedMotion';
 import { useTreeEnvelopeFlow } from './hooks/useTreeEnvelopeFlow';
+import { CreateTreeFlow } from './components/CreateTreeFlow';
 import { HudOverlay, WolloNavbar, type ActiveTab } from './components/HudOverlay';
+import { MinimalHeader } from './components/MinimalHeader';
 import { TabPanels } from './components/TabPanels';
 
 const ChristmasScene = lazy(() => import('./three/ChristmasScene'));
@@ -38,6 +43,8 @@ const ShareLinkModal = lazy(() =>
 const NoWebGLFallback = lazy(() =>
   import('./components/NoWebGLFallback').then((m) => ({ default: m.NoWebGLFallback })),
 );
+
+const EMPTY_ENVELOPES: TreeEnvelopeItem[] = [];
 
 interface SceneErrorBoundaryProps {
   children: ReactNode;
@@ -70,18 +77,36 @@ class SceneErrorBoundary extends Component<SceneErrorBoundaryProps, SceneErrorBo
 const BASE_PREFIX = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
 const HOME_PATH = BASE_PREFIX ? `${BASE_PREFIX}/` : '/';
 
-function getSlugFromPathname(pathname: string): string | null {
+export type AppRoute =
+  | { kind: 'home' }
+  | { kind: 'tree'; slug: string }
+  | { kind: 'legacy-letter'; slug: string };
+
+function decodePathSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+function parseAppRoute(pathname: string): AppRoute {
   const relativePath =
     BASE_PREFIX && pathname.startsWith(BASE_PREFIX)
       ? pathname.slice(BASE_PREFIX.length) || '/'
       : pathname;
-  const match = /^\/thu\/([^/]+)\/?$/.exec(relativePath);
-  if (!match) return null;
-  try {
-    return decodeURIComponent(match[1]);
-  } catch {
-    return match[1];
+
+  const treeMatch = /^\/cay\/([^/]+)\/?$/.exec(relativePath);
+  if (treeMatch) {
+    return { kind: 'tree', slug: decodePathSegment(treeMatch[1]) };
   }
+
+  const legacyMatch = /^\/thu\/([^/]+)\/?$/.exec(relativePath);
+  if (legacyMatch) {
+    return { kind: 'legacy-letter', slug: decodePathSegment(legacyMatch[1]) };
+  }
+
+  return { kind: 'home' };
 }
 
 function mergeLetters(saved: LetterRecord[], recipientLetter: LetterRecord | null): LetterRecord[] {
@@ -141,26 +166,83 @@ function SceneLoadingBackdrop() {
   );
 }
 
+interface TreeRoutePlaceholderProps {
+  slug: string;
+  createdTree: TreeSummary | null;
+  onGoHome: () => void;
+}
+
+/**
+ * Lightweight placeholder for `/cay/:slug` until Ticket 06 implements full
+ * Owner & Guest Tree viewing backed by `GET /api/trees/:slug`.
+ */
+function TreeRoutePlaceholder({
+  slug,
+  createdTree,
+  onGoHome,
+}: TreeRoutePlaceholderProps) {
+  const matchedTree = createdTree?.slug === slug ? createdTree : null;
+
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]">
+      <section
+        aria-label="Trang Cây thông"
+        className="card-glass pointer-events-auto w-full max-w-[490px] px-6 py-5 text-center"
+      >
+        <p className="eyebrow-pill">
+          {matchedTree ? 'Cây của bạn' : 'Cây thông lời chúc'}
+        </p>
+        <h1 className="mt-2.5 font-display text-[1.6rem] font-bold leading-snug text-[#C41E2E] break-words sm:text-[1.8rem]">
+          {matchedTree ? `Cây thông của ${matchedTree.ownerName}` : 'Cây thông Giáng sinh'}
+        </h1>
+        {matchedTree ? (
+          <p className="mt-1.5 text-[1.05rem] font-bold text-[#3D2B2D]">
+            {`Mở vào 00:00 ngày ${formatUnlockDateVi(matchedTree.unlockDate)}`}
+          </p>
+        ) : (
+          <p className="mt-1.5 font-mono text-[1rem] font-semibold text-[#5E494C] break-all">
+            {`/cay/${slug}`}
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={onGoHome}
+          className="btn-outline mt-4 inline-flex min-h-[48px] items-center justify-center px-6 text-[1rem] font-extrabold cursor-pointer"
+        >
+          Về trang chủ
+        </button>
+      </section>
+    </div>
+  );
+}
+
 export function App() {
   const reducedMotion = useReducedMotion();
 
-  const [webglStatus, setWebglStatus] = useState<'checking' | 'ready' | 'unsupported' | 'context-lost'>(
-    'checking',
+  const [route, setRoute] = useState<AppRoute>(() =>
+    parseAppRoute(window.location.pathname),
   );
+  const [recentCreatedTree, setRecentCreatedTree] = useState<TreeSummary | null>(null);
+  const [createFlowModalOpen, setCreateFlowModalOpen] = useState(false);
+
+  const [webglStatus, setWebglStatus] = useState<
+    'checking' | 'ready' | 'unsupported' | 'context-lost'
+  >('checking');
   const [quality, setQuality] = useState<QualityConfig | null>(null);
   const [mountScene, setMountScene] = useState(false);
 
+  // Legacy 1:1 `/thu/:slug` route state (retained until Ticket 14 removes it)
   const [activeTab, setActiveTab] = useState<ActiveTab>('tree');
   const [savedLetters, setSavedLetters] = useState<LetterRecord[]>(() => loadSavedLetters());
   const [recipientLetter, setRecipientLetter] = useState<LetterRecord | null>(null);
   const [recipientBannerDismissed, setRecipientBannerDismissed] = useState(false);
   const [notFoundSlug, setNotFoundSlug] = useState<string | null>(null);
-
   const [readerLetter, setReaderLetter] = useState<LetterRecord | null>(null);
-
   const [composerOpen, setComposerOpen] = useState(false);
   const [composerLoaded, setComposerLoaded] = useState(false);
-  const [composerInitialTemplate, setComposerInitialTemplate] = useState<TemplateId | undefined>(undefined);
+  const [composerInitialTemplate, setComposerInitialTemplate] = useState<TemplateId | undefined>(
+    undefined,
+  );
   const [replyRecipient, setReplyRecipient] = useState<string | undefined>(undefined);
   const [shareLetter, setShareLetter] = useState<LetterRecord | null>(null);
   const [shareLoaded, setShareLoaded] = useState(false);
@@ -170,6 +252,8 @@ export function App() {
   const [audioEnabled, setAudioEnabled] = useState(() => soundEngine.isEnabled());
 
   const pendingFlyLetterRef = useRef<LetterRecord | null>(null);
+
+  const isLegacyRoute = route.kind === 'legacy-letter';
 
   // Probe WebGL and mount the 3D scene after initial paint
   useEffect(() => {
@@ -215,11 +299,12 @@ export function App() {
   const lettersBySlugRef = useRef(lettersBySlug);
   lettersBySlugRef.current = lettersBySlug;
 
-  // Assign legacy 1:1 letters to sequential slots 0..N-1 in order
-  const envelopes = useMemo(
+  // Legacy `/thu/:slug` route mounts sample/saved envelopes; Home `/` renders an empty 3D tree
+  const legacyEnvelopes = useMemo(
     () => allLetters.map((letter, slot) => toTreeEnvelope(letter, slot)),
     [allLetters],
   );
+  const sceneEnvelopes = isLegacyRoute ? legacyEnvelopes : EMPTY_ENVELOPES;
 
   const handleOpenComplete = useCallback((envelope: TreeEnvelopeItem) => {
     const target = lettersBySlugRef.current.get(envelope.id);
@@ -240,7 +325,7 @@ export function App() {
   }, []);
 
   const envelopeFlow = useTreeEnvelopeFlow({
-    envelopes,
+    envelopes: sceneEnvelopes,
     isSceneReady: webglStatus === 'ready',
     reducedMotion,
     onOpenComplete: handleOpenComplete,
@@ -249,20 +334,26 @@ export function App() {
 
   const highlightedSlug = recipientLetter?.slug ?? null;
 
-  // Resolve `/thu/:slug` route on initial load and browser back/forward navigation
+  // Resolve pathname on initial load and browser back/forward navigation
   const resolveRoute = useCallback(async (pathname: string) => {
-    const slug = getSlugFromPathname(pathname);
-    if (!slug) {
+    const parsed = parseAppRoute(pathname);
+    setRoute(parsed);
+
+    if (parsed.kind !== 'legacy-letter') {
       setRecipientLetter(null);
       setRecipientBannerDismissed(false);
       setNotFoundSlug(null);
+      setReaderLetter(null);
+      setComposerOpen(false);
+      setShareLetter(null);
+      setActiveTab('tree');
       return;
     }
 
     setActiveTab('tree');
     setNotFoundSlug(null);
     setRecipientBannerDismissed(false);
-    const found = await fetchLetterBySlug(slug);
+    const found = await fetchLetterBySlug(parsed.slug);
     if (found) {
       setRecipientLetter(found);
       if (!found.isSample) {
@@ -271,7 +362,7 @@ export function App() {
       }
     } else {
       setRecipientLetter(null);
-      setNotFoundSlug(slug);
+      setNotFoundSlug(parsed.slug);
     }
   }, []);
 
@@ -287,7 +378,7 @@ export function App() {
   // Aim camera at recipient letter when visiting `/thu/:slug`
   const hasAutoFocusedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!recipientLetter || envelopeFlow.anchors.length === 0) return;
+    if (!isLegacyRoute || !recipientLetter || envelopeFlow.anchors.length === 0) return;
     if (hasAutoFocusedRef.current === recipientLetter.slug) return;
     hasAutoFocusedRef.current = recipientLetter.slug;
     const match = envelopeFlow.placements.find((p) => p.envelope.id === recipientLetter.slug);
@@ -295,7 +386,13 @@ export function App() {
       setActiveTab('tree');
       envelopeFlow.focusSlot(match.envelope.slot);
     }
-  }, [recipientLetter, envelopeFlow.anchors.length, envelopeFlow.placements, envelopeFlow.focusSlot]);
+  }, [
+    isLegacyRoute,
+    recipientLetter,
+    envelopeFlow.anchors.length,
+    envelopeFlow.placements,
+    envelopeFlow.focusSlot,
+  ]);
 
   useEffect(() => {
     if (composerOpen) setComposerLoaded(true);
@@ -307,7 +404,29 @@ export function App() {
     if (readerLetter) setReaderLoaded(true);
   }, [readerLetter]);
 
-  const isAnyModalOpen = composerOpen || readerLetter !== null || shareLetter !== null;
+  const isLegacyModalOpen = composerOpen || readerLetter !== null || shareLetter !== null;
+  const isSceneModalOpen = isLegacyRoute
+    ? isLegacyModalOpen || activeTab !== 'tree'
+    : route.kind === 'home' && createFlowModalOpen;
+
+  const handleNavigateToTree = useCallback((tree: TreeSummary) => {
+    setRecentCreatedTree(tree);
+    setCreateFlowModalOpen(false);
+    const nextPath = buildTreePath(tree.slug);
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, '', nextPath);
+    }
+    setRoute({ kind: 'tree', slug: tree.slug });
+  }, []);
+
+  const handleNavigateHome = useCallback(() => {
+    soundEngine.playSoftTap();
+    setCreateFlowModalOpen(false);
+    if (window.location.pathname !== HOME_PATH) {
+      window.history.pushState({}, '', HOME_PATH);
+    }
+    setRoute({ kind: 'home' });
+  }, []);
 
   const handleChangeTab = useCallback(
     (tab: ActiveTab) => {
@@ -320,13 +439,13 @@ export function App() {
 
   const handleSelectPlacement = useCallback(
     (placement: EnvelopePlacement) => {
-      if (envelopeFlow.isAnimating) return;
+      if (!isLegacyRoute || envelopeFlow.isAnimating) return;
       setActiveTab('tree');
       setComposerOpen(false);
       setShareLetter(null);
       envelopeFlow.openEnvelope(placement.envelope);
     },
-    [envelopeFlow.isAnimating, envelopeFlow.openEnvelope],
+    [isLegacyRoute, envelopeFlow.isAnimating, envelopeFlow.openEnvelope],
   );
 
   const handleSelectLetterDirect = useCallback(
@@ -420,26 +539,37 @@ export function App() {
   }, []);
 
   const handleUserInteract = useCallback(() => {
-    envelopeFlow.handleUserInteract(isAnyModalOpen || activeTab !== 'tree');
-  }, [envelopeFlow.handleUserInteract, isAnyModalOpen, activeTab]);
+    envelopeFlow.handleUserInteract(isSceneModalOpen);
+  }, [envelopeFlow.handleUserInteract, isSceneModalOpen]);
 
-  const hoveredLetter = envelopeFlow.hoveredEnvelope
-    ? lettersBySlug.get(envelopeFlow.hoveredEnvelope.id) ?? null
-    : null;
+  const hoveredLetter =
+    isLegacyRoute && envelopeFlow.hoveredEnvelope
+      ? lettersBySlug.get(envelopeFlow.hoveredEnvelope.id) ?? null
+      : null;
 
   return (
     <div className="relative h-dvh w-full overflow-hidden bg-[#050914] text-[#241718]">
-      <WolloNavbar
-        activeTab={activeTab}
-        letterCount={allLetters.length}
-        autoRotateEnabled={autoRotateEnabled}
-        audioEnabled={audioEnabled}
-        reducedMotion={reducedMotion}
-        onChangeTab={handleChangeTab}
-        onToggleAutoRotate={handleToggleAutoRotate}
-        onToggleAudio={() => void handleToggleAudio()}
-        onOpenComposer={() => handleOpenComposer()}
-      />
+      {isLegacyRoute ? (
+        <WolloNavbar
+          activeTab={activeTab}
+          letterCount={allLetters.length}
+          autoRotateEnabled={autoRotateEnabled}
+          audioEnabled={audioEnabled}
+          reducedMotion={reducedMotion}
+          onChangeTab={handleChangeTab}
+          onToggleAutoRotate={handleToggleAutoRotate}
+          onToggleAudio={() => void handleToggleAudio()}
+          onOpenComposer={() => handleOpenComposer()}
+        />
+      ) : (
+        <MinimalHeader
+          autoRotateEnabled={autoRotateEnabled}
+          audioEnabled={audioEnabled}
+          reducedMotion={reducedMotion}
+          onToggleAutoRotate={handleToggleAutoRotate}
+          onToggleAudio={() => void handleToggleAudio()}
+        />
+      )}
 
       <main id="main-content" className="relative h-full w-full">
         {webglStatus === 'checking' || webglStatus === 'ready' ? (
@@ -449,14 +579,14 @@ export function App() {
                 <Suspense fallback={<SceneLoadingBackdrop />}>
                   <ChristmasScene
                     quality={quality}
-                    envelopes={envelopes}
+                    envelopes={sceneEnvelopes}
                     hoveredEnvelopeId={envelopeFlow.hoveredEnvelope?.id ?? null}
                     focusedEnvelopeId={envelopeFlow.focusedEnvelopeId}
                     openingEnvelopeId={envelopeFlow.openingEnvelopeId}
                     focusAnchor={envelopeFlow.focusAnchor}
                     flyingEnvelope={envelopeFlow.flyingEnvelope}
                     autoRotateEnabled={autoRotateEnabled}
-                    isModalOpen={isAnyModalOpen || activeTab !== 'tree'}
+                    isModalOpen={isSceneModalOpen}
                     reducedMotion={reducedMotion}
                     onAnchorsReady={envelopeFlow.handleAnchorsReady}
                     onHoverChange={envelopeFlow.handleHoverChange}
@@ -473,7 +603,7 @@ export function App() {
               <SceneLoadingBackdrop />
             )}
           </div>
-        ) : (
+        ) : isLegacyRoute ? (
           <div className="absolute inset-0 bg-[#FFFDF9]">
             <Suspense fallback={<SceneLoadingBackdrop />}>
               <NoWebGLFallback
@@ -484,11 +614,29 @@ export function App() {
               />
             </Suspense>
           </div>
+        ) : (
+          <div className="winter-backdrop absolute inset-0" aria-hidden="true" />
         )}
 
-        {(webglStatus === 'checking' || webglStatus === 'ready') &&
+        {route.kind === 'home' && (
+          <CreateTreeFlow
+            onNavigateToTree={handleNavigateToTree}
+            onModalVisibilityChange={setCreateFlowModalOpen}
+          />
+        )}
+
+        {route.kind === 'tree' && (
+          <TreeRoutePlaceholder
+            slug={route.slug}
+            createdTree={recentCreatedTree}
+            onGoHome={handleNavigateHome}
+          />
+        )}
+
+        {isLegacyRoute &&
+          (webglStatus === 'checking' || webglStatus === 'ready') &&
           activeTab === 'tree' &&
-          !isAnyModalOpen && (
+          !isLegacyModalOpen && (
             <HudOverlay
               hoveredLetter={hoveredLetter}
               recipientLetter={
@@ -504,57 +652,62 @@ export function App() {
                 if (window.location.pathname !== HOME_PATH) {
                   window.history.replaceState({}, '', HOME_PATH);
                 }
+                setRoute({ kind: 'home' });
               }}
             />
           )}
       </main>
 
-      <TabPanels
-        activeTab={activeTab}
-        disabled={isAnyModalOpen}
-        letters={allLetters}
-        activeSlug={readerLetter?.slug ?? envelopeFlow.openingEnvelopeId}
-        highlightedSlug={highlightedSlug}
-        onClose={() => setActiveTab('tree')}
-        onChangeTab={handleChangeTab}
-        onSelectLetter={handleSelectLetterDirect}
-        onOpenComposer={handleOpenComposer}
-      />
-
-      <Suspense fallback={null}>
-        {composerLoaded && (
-          <ComposerModal
-            isOpen={composerOpen}
-            initialRecipient={replyRecipient}
-            initialTemplate={composerInitialTemplate}
-            onClose={() => {
-              setComposerOpen(false);
-              setComposerInitialTemplate(undefined);
-              setReplyRecipient(undefined);
-            }}
-            onSubmitSuccess={handleSubmitSuccess}
+      {isLegacyRoute && (
+        <>
+          <TabPanels
+            activeTab={activeTab}
+            disabled={isLegacyModalOpen}
+            letters={allLetters}
+            activeSlug={readerLetter?.slug ?? envelopeFlow.openingEnvelopeId}
+            highlightedSlug={highlightedSlug}
+            onClose={() => setActiveTab('tree')}
+            onChangeTab={handleChangeTab}
+            onSelectLetter={handleSelectLetterDirect}
+            onOpenComposer={handleOpenComposer}
           />
-        )}
 
-        {readerLoaded && (
-          <LetterReaderModal
-            letter={readerLetter}
-            onClose={handleCloseReader}
-            onReply={handleReply}
-          />
-        )}
+          <Suspense fallback={null}>
+            {composerLoaded && (
+              <ComposerModal
+                isOpen={composerOpen}
+                initialRecipient={replyRecipient}
+                initialTemplate={composerInitialTemplate}
+                onClose={() => {
+                  setComposerOpen(false);
+                  setComposerInitialTemplate(undefined);
+                  setReplyRecipient(undefined);
+                }}
+                onSubmitSuccess={handleSubmitSuccess}
+              />
+            )}
 
-        {shareLoaded && (
-          <ShareLinkModal
-            letter={shareLetter}
-            onClose={() => setShareLetter(null)}
-            onPreviewLetter={(letter) => {
-              setShareLetter(null);
-              handleSelectLetterDirect(letter);
-            }}
-          />
-        )}
-      </Suspense>
+            {readerLoaded && (
+              <LetterReaderModal
+                letter={readerLetter}
+                onClose={handleCloseReader}
+                onReply={handleReply}
+              />
+            )}
+
+            {shareLoaded && (
+              <ShareLinkModal
+                letter={shareLetter}
+                onClose={() => setShareLetter(null)}
+                onPreviewLetter={(letter) => {
+                  setShareLetter(null);
+                  handleSelectLetterDirect(letter);
+                }}
+              />
+            )}
+          </Suspense>
+        </>
+      )}
     </div>
   );
 }

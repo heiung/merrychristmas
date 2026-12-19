@@ -208,4 +208,106 @@ describe('server/db storage adapters', () => {
     });
     expect(await store.getLetterBySlug('missingSlug12345')).toBeNull();
   });
+
+  it('inserts, reads, and enforces unique slugs for trees on both PGlite and SupabaseStore', async () => {
+    const handle = await createPgliteStore({ dataDir: 'memory' });
+    handlesToClose.push(handle);
+
+    expect(handle.appliedMigrations).toContain('002_create_trees.sql');
+
+    const treeInput = {
+      slug: 'treeSlug_store01',
+      ownerName: 'Duy',
+      greeting: 'Viết cho mình vài dòng nhé!',
+      unlockDate: '2026-12-25',
+      ownerTimezone: 'Asia/Ho_Chi_Minh',
+      unlockAt: '2026-12-24T17:00:00.000Z',
+      ownerSecretHash: 'a'.repeat(64),
+      createdAt: '2026-12-20T05:00:00.000Z',
+    };
+
+    const inserted = await handle.store.insertTree(treeInput);
+    expect(inserted.ok).toBe(true);
+    if (inserted.ok) {
+      expect(inserted.tree.id).toMatch(/^[0-9a-f-]{36}$/i);
+      expect(inserted.tree).toEqual({
+        id: inserted.tree.id,
+        ...treeInput,
+      });
+    }
+
+    const dup = await handle.store.insertTree({
+      ...treeInput,
+      ownerName: 'Người khác',
+    });
+    expect(dup.ok).toBe(false);
+    if (!dup.ok) {
+      expect(dup.code).toBe('duplicate_slug');
+    }
+
+    const fetched = await handle.store.getTreeBySlug(treeInput.slug);
+    expect(fetched).toEqual(inserted.ok ? inserted.tree : null);
+    expect(await handle.store.getTreeBySlug('missingTree_9999')).toBeNull();
+
+    // SupabaseStore delegation check for public.trees
+    const storedSupaTreeRow = {
+      id: '11111111-2222-3333-4444-555555555555',
+      slug: treeInput.slug,
+      owner_name: treeInput.ownerName,
+      greeting: treeInput.greeting,
+      unlock_date: treeInput.unlockDate,
+      owner_timezone: treeInput.ownerTimezone,
+      unlock_at: '2026-12-24T17:00:00+00:00',
+      owner_secret_hash: treeInput.ownerSecretHash,
+      created_at: '2026-12-20T05:00:00+00:00',
+    };
+    let collide = false;
+    const supaClient: SupabaseLikeClient = {
+      rpc: async () => ({ data: true, error: null }),
+      from: (table) => {
+        expect(table).toBe('trees');
+        return {
+          insert: () => ({
+            select: () => ({
+              single: async () =>
+                collide
+                  ? { data: null, error: { code: '23505', message: 'duplicate key' } }
+                  : { data: storedSupaTreeRow, error: null },
+            }),
+          }),
+          select: () => ({
+            eq: (_col: string, value: string) => ({
+              maybeSingle: async () =>
+                value === storedSupaTreeRow.slug
+                  ? { data: storedSupaTreeRow, error: null }
+                  : { data: null, error: null },
+            }),
+          }),
+        };
+      },
+    };
+
+    const supaStore = createSupabaseStore(supaClient);
+    const supaInserted = await supaStore.insertTree(treeInput);
+    expect(supaInserted).toEqual({
+      ok: true,
+      tree: {
+        id: storedSupaTreeRow.id,
+        ...treeInput,
+      },
+    });
+
+    collide = true;
+    const supaCollision = await supaStore.insertTree(treeInput);
+    expect(supaCollision.ok).toBe(false);
+    if (!supaCollision.ok) {
+      expect(supaCollision.code).toBe('duplicate_slug');
+    }
+
+    expect(await supaStore.getTreeBySlug(treeInput.slug)).toEqual({
+      id: storedSupaTreeRow.id,
+      ...treeInput,
+    });
+    expect(await supaStore.getTreeBySlug('missingTree_9999')).toBeNull();
+  });
 });

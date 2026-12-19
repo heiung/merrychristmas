@@ -54,7 +54,8 @@ test.describe('Christmas Tree 3D app (E2E)', () => {
   }) => {
     // Use reduced motion so SwiftShader software WebGL uses the fast 180ms open path
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/');
+    // Legacy sample letters remain accessible on /thu/... until Ticket 14 removes the 1:1 flow
+    await page.goto('/thu/sample-velvet-01');
 
     const canvas = page.locator('canvas[role="img"]');
     await expect(canvas).toBeVisible();
@@ -197,8 +198,11 @@ test.describe('Christmas Tree 3D app (E2E)', () => {
       expect(envInfo.height).toBe(MOBILE_VIEWPORT.height);
 
       await expect(
-        zaloSession.page.getByRole('tablist', { name: 'Chuyển mục hiển thị' }),
+        zaloSession.page.getByRole('button', { name: 'Tạo cây thông của bạn' }),
       ).toBeVisible();
+      await expect(
+        zaloSession.page.getByRole('tablist', { name: 'Chuyển mục hiển thị' }),
+      ).toHaveCount(0);
     } finally {
       await zaloSession.close();
     }

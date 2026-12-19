@@ -1,10 +1,14 @@
 import type { LetterRecord, TemplateId } from '../../shared/letterValidation';
 import {
+  normalizeIsoDate,
   normalizeIsoTimestamp,
   type ApiStore,
   type CreateLetterParams,
+  type CreateTreeParams,
   type InsertLetterResult,
+  type InsertTreeResult,
   type PgQueryable,
+  type StoredTreeRecord,
 } from './store';
 
 interface LetterRow {
@@ -13,6 +17,18 @@ interface LetterRow {
   recipient: string;
   body: string;
   template: TemplateId;
+  created_at: Date | string;
+}
+
+interface TreeRow {
+  id: string;
+  slug: string;
+  owner_name: string;
+  greeting: string;
+  unlock_date: Date | string;
+  owner_timezone: string;
+  unlock_at: Date | string;
+  owner_secret_hash: string;
   created_at: Date | string;
 }
 
@@ -38,6 +54,20 @@ function mapLetterRow(row: LetterRow): LetterRecord {
     body: row.body,
     template: row.template,
     created_at: normalizeIsoTimestamp(row.created_at),
+  };
+}
+
+function mapTreeRow(row: TreeRow): StoredTreeRecord {
+  return {
+    id: row.id,
+    slug: row.slug,
+    ownerName: row.owner_name,
+    greeting: row.greeting,
+    unlockDate: normalizeIsoDate(row.unlock_date),
+    ownerTimezone: row.owner_timezone,
+    unlockAt: normalizeIsoTimestamp(row.unlock_at),
+    ownerSecretHash: row.owner_secret_hash,
+    createdAt: normalizeIsoTimestamp(row.created_at),
   };
 }
 
@@ -104,6 +134,82 @@ export function createPgStore(db: PgQueryable): ApiStore {
 
       const row = result.rows[0];
       return row ? mapLetterRow(row) : null;
+    },
+
+    async insertTree(params: CreateTreeParams): Promise<InsertTreeResult> {
+      try {
+        const result = await db.query<TreeRow>(
+          `
+            INSERT INTO public.trees (
+              slug,
+              owner_name,
+              greeting,
+              unlock_date,
+              owner_timezone,
+              unlock_at,
+              owner_secret_hash,
+              created_at
+            )
+            VALUES ($1, $2, $3, $4::date, $5, $6::timestamptz, $7, $8::timestamptz)
+            RETURNING
+              id,
+              slug,
+              owner_name,
+              greeting,
+              to_char(unlock_date, 'YYYY-MM-DD') AS unlock_date,
+              owner_timezone,
+              unlock_at,
+              owner_secret_hash,
+              created_at
+          `,
+          [
+            params.slug,
+            params.ownerName,
+            params.greeting,
+            params.unlockDate,
+            params.ownerTimezone,
+            params.unlockAt,
+            params.ownerSecretHash,
+            params.createdAt,
+          ],
+        );
+
+        const row = result.rows[0];
+        if (!row) {
+          return { ok: false, code: 'db_error' };
+        }
+
+        return { ok: true, tree: mapTreeRow(row) };
+      } catch (error) {
+        if (getPgErrorCode(error) === '23505') {
+          return { ok: false, code: 'duplicate_slug', cause: error };
+        }
+        return { ok: false, code: 'db_error', cause: error };
+      }
+    },
+
+    async getTreeBySlug(slug: string): Promise<StoredTreeRecord | null> {
+      const result = await db.query<TreeRow>(
+        `
+          SELECT
+            id,
+            slug,
+            owner_name,
+            greeting,
+            to_char(unlock_date, 'YYYY-MM-DD') AS unlock_date,
+            owner_timezone,
+            unlock_at,
+            owner_secret_hash,
+            created_at
+          FROM public.trees
+          WHERE slug = $1
+          LIMIT 1
+        `,
+        [slug],
+      );
+
+      const row = result.rows[0];
+      return row ? mapTreeRow(row) : null;
     },
   };
 }
