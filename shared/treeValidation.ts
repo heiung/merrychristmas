@@ -75,6 +75,10 @@ export interface GetTreeResponse {
   guestWishesUsed?: number;
 }
 
+export interface GetMyTreesResponse {
+  trees: TreeSummary[];
+}
+
 export type CreateTreeFieldName = 'ownerName' | 'greeting' | 'unlockDate' | 'timeZone';
 
 export type ValidateCreateTreeResult =

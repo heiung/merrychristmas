@@ -249,6 +249,30 @@ describe('server/db storage adapters', () => {
     expect(fetched).toEqual(inserted.ok ? inserted.tree : null);
     expect(await handle.store.getTreeBySlug('missingTree_9999')).toBeNull();
 
+    const secondTreeInput = {
+      slug: 'treeSlug_store02',
+      ownerName: 'Minh Anh',
+      greeting: 'Chúc Giáng sinh!',
+      unlockDate: '2026-12-31',
+      ownerTimezone: 'Asia/Ho_Chi_Minh',
+      unlockAt: '2026-12-30T17:00:00.000Z',
+      ownerSecretHash: 'b'.repeat(64),
+      createdAt: '2026-12-20T06:00:00.000Z',
+    };
+    const insertedSecond = await handle.store.insertTree(secondTreeInput);
+    expect(insertedSecond.ok).toBe(true);
+
+    expect(await handle.store.getTreesBySlugs([])).toEqual([]);
+    const batchPg = await handle.store.getTreesBySlugs([
+      treeInput.slug,
+      'missingTree_9999',
+      secondTreeInput.slug,
+    ]);
+    expect(batchPg).toHaveLength(2);
+    expect(batchPg.map((t) => t.slug)).toEqual([secondTreeInput.slug, treeInput.slug]);
+    expect(batchPg[0]).toEqual(insertedSecond.ok ? insertedSecond.tree : null);
+    expect(batchPg[1]).toEqual(inserted.ok ? inserted.tree : null);
+
     // SupabaseStore delegation check for public.trees
     const storedSupaTreeRow = {
       id: '11111111-2222-3333-4444-555555555555',
@@ -261,6 +285,19 @@ describe('server/db storage adapters', () => {
       owner_secret_hash: treeInput.ownerSecretHash,
       created_at: '2026-12-20T05:00:00+00:00',
     };
+    const storedSupaTreeRow2 = {
+      id: '22222222-3333-4444-5555-666666666666',
+      slug: secondTreeInput.slug,
+      owner_name: secondTreeInput.ownerName,
+      greeting: secondTreeInput.greeting,
+      unlock_date: secondTreeInput.unlockDate,
+      owner_timezone: secondTreeInput.ownerTimezone,
+      unlock_at: '2026-12-30T17:00:00+00:00',
+      owner_secret_hash: secondTreeInput.ownerSecretHash,
+      created_at: '2026-12-20T06:00:00+00:00',
+    };
+    const allSupaRows = [storedSupaTreeRow, storedSupaTreeRow2];
+    const inCalls: Array<{ col: string; values: string[] }> = [];
     let collide = false;
     const supaClient: SupabaseLikeClient = {
       rpc: async () => ({ data: true, error: null }),
@@ -282,6 +319,13 @@ describe('server/db storage adapters', () => {
                   ? { data: storedSupaTreeRow, error: null }
                   : { data: null, error: null },
             }),
+            in: async (col: string, values: string[]) => {
+              inCalls.push({ col, values });
+              return {
+                data: allSupaRows.filter((row) => values.includes(row.slug)),
+                error: null,
+              };
+            },
           }),
         };
       },
@@ -309,5 +353,21 @@ describe('server/db storage adapters', () => {
       ...treeInput,
     });
     expect(await supaStore.getTreeBySlug('missingTree_9999')).toBeNull();
+
+    expect(await supaStore.getTreesBySlugs([])).toEqual([]);
+    expect(inCalls).toHaveLength(0);
+
+    const batchSupa = await supaStore.getTreesBySlugs([
+      treeInput.slug,
+      'missingTree_9999',
+      secondTreeInput.slug,
+    ]);
+    expect(inCalls).toEqual([
+      { col: 'slug', values: [treeInput.slug, 'missingTree_9999', secondTreeInput.slug] },
+    ]);
+    expect(batchSupa).toEqual([
+      { id: storedSupaTreeRow.id, ...treeInput },
+      { id: storedSupaTreeRow2.id, ...secondTreeInput },
+    ]);
   });
 });
