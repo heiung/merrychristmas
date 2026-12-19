@@ -49,6 +49,70 @@ test.describe('Christmas Tree 3D app (E2E)', () => {
     await expect(readerDialog).toContainText('Giáng sinh này tuy trời không rơi tuyết trắng ngoài phố');
   });
 
+  test('navigates hanging envelopes with Tab, shows visible focus indicator, and opens a sample letter via Enter', async ({
+    page,
+  }) => {
+    // Use reduced motion so SwiftShader software WebGL uses the fast 180ms open path
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+
+    const canvas = page.locator('canvas[role="img"]');
+    await expect(canvas).toBeVisible();
+    await expect(page.getByText(WEBGL_FALLBACK_TEXT)).toHaveCount(0);
+    const canvasLabel = await canvas.getAttribute('aria-label');
+    expect(canvasLabel).toContain('Tab');
+    expect(canvasLabel).not.toContain('danh sách thư');
+
+    const envelopeRegion = page.getByRole('region', { name: 'Các phong bì treo trên cây' });
+    const envelopeButtons = envelopeRegion.getByRole('button');
+    await expect(envelopeButtons).toHaveCount(6);
+
+    const firstEnvelopeBtn = envelopeRegion.getByRole('button', { name: /Bảo Khang/i });
+    const secondEnvelopeBtn = envelopeRegion.getByRole('button', { name: /Thanh Thảo/i });
+    await expect(firstEnvelopeBtn).toHaveAttribute('data-envelope-slot', '0');
+    await expect(secondEnvelopeBtn).toHaveAttribute('data-envelope-slot', '1');
+
+    // Reach the first envelope purely by pressing Tab from the start of the document
+    let reachedFirst = false;
+    for (let i = 0; i < 25; i += 1) {
+      await page.keyboard.press('Tab');
+      const isFocused = await firstEnvelopeBtn.evaluate((el) => document.activeElement === el);
+      if (isFocused) {
+        reachedFirst = true;
+        break;
+      }
+    }
+    expect(reachedFirst).toBe(true);
+
+    // Focused button reveals visibly with accessible size (>= 44px tall)
+    const firstBox = await firstEnvelopeBtn.boundingBox();
+    expect(firstBox).not.toBeNull();
+    expect(firstBox!.width).toBeGreaterThan(100);
+    expect(firstBox!.height).toBeGreaterThanOrEqual(44);
+
+    // Next Tab moves directly to the second envelope in fixed slot order
+    await page.keyboard.press('Tab');
+    await expect(secondEnvelopeBtn).toBeFocused();
+    const secondBox = await secondEnvelopeBtn.boundingBox();
+    expect(secondBox).not.toBeNull();
+    expect(secondBox!.width).toBeGreaterThan(100);
+    expect(secondBox!.height).toBeGreaterThanOrEqual(44);
+
+    // Pressing Enter triggers the same open flow as tapping the 3D envelope
+    await page.keyboard.press('Enter');
+
+    const readerDialog = page.getByRole('dialog');
+    await expect(readerDialog).toBeVisible();
+    await expect(readerDialog).toContainText('Gia đình thương yêu');
+    await expect(readerDialog).toContainText(
+      'Càng lớn con càng hiểu chẳng có món quà Giáng sinh nào quý giá hơn bữa cơm nóng bên mái nhà mình',
+    );
+
+    // Closing the reader returns cleanly to the tree view
+    await page.keyboard.press('Escape');
+    await expect(readerDialog).toBeHidden();
+  });
+
   test('supports at least two isolated browser sessions with separate cookies simultaneously', async ({
     baseURL,
   }) => {
