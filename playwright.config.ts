@@ -41,6 +41,8 @@ export default defineConfig({
     env: {
       SUPABASE_URL: '',
       SUPABASE_SERVICE_ROLE_KEY: '',
+      ENABLE_TEST_CLOCK: '1',
+      LOCAL_DB_DIR: 'memory',
     },
   },
 });

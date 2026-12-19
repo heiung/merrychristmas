@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { getServerClock, resetServerClock, shiftServerClock } from './helpers/clock';
 import {
   createIsolatedSession,
   DEFAULT_E2E_BASE_URL,
@@ -136,6 +137,25 @@ test.describe('Christmas Tree 3D app (E2E)', () => {
       ).toBeVisible();
     } finally {
       await zaloSession.close();
+    }
+  });
+
+  test('allows E2E tests to shift and reset the server clock via /api/__test/clock', async ({
+    request,
+  }) => {
+    try {
+      const shifted = await shiftServerClock(request, {
+        targetIso: '2027-12-25T00:00:00.000Z',
+      });
+      expect(shifted.serverNow.startsWith('2027-12-25T00:00:')).toBe(true);
+
+      const snapshot = await getServerClock(request);
+      expect(Date.parse(snapshot.serverNow)).toBeGreaterThanOrEqual(
+        Date.parse(shifted.serverNow),
+      );
+    } finally {
+      const reset = await resetServerClock(request);
+      expect(reset.offsetMs).toBe(0);
     }
   });
 });

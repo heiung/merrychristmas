@@ -1,0 +1,211 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createPgliteStore, type PgliteStoreHandle } from '../../server/db/pgliteStore';
+import {
+  createSupabaseStore,
+  createSupabaseStoreFromEnv,
+  type SupabaseLikeClient,
+} from '../../server/db/supabaseStore';
+
+describe('server/db storage adapters', () => {
+  const handlesToClose: PgliteStoreHandle[] = [];
+  const tempDirsToRemove: string[] = [];
+
+  afterEach(async () => {
+    while (handlesToClose.length > 0) {
+      const handle = handlesToClose.pop()!;
+      await handle.close();
+    }
+    while (tempDirsToRemove.length > 0) {
+      const dir = tempDirsToRemove.pop()!;
+      for (let i = 0; i < 5; i += 1) {
+        try {
+          await fs.rm(dir, { recursive: true, force: true });
+          break;
+        } catch {
+          await new Promise((r) => setTimeout(r, 100));
+        }
+      }
+    }
+  });
+
+  it('inserts, reads, enforces unique slugs, and runs SQL rate limits on in-memory PGlite', async () => {
+    const handle = await createPgliteStore({ dataDir: 'memory' });
+    handlesToClose.push(handle);
+
+    expect(handle.appliedMigrations).toContain('001_create_letters.sql');
+
+    const createdAt = '2026-12-20T12:34:56.000Z';
+    const inserted = await handle.store.insertLetter({
+      slug: 'storeTestSlug_01',
+      sender: 'Bảo Khang',
+      recipient: 'Minh Anh',
+      body: 'Chúc Giáng sinh an lành!',
+      template: 'velvet-red',
+      createdAt,
+    });
+
+    expect(inserted).toEqual({
+      ok: true,
+      letter: {
+        slug: 'storeTestSlug_01',
+        sender: 'Bảo Khang',
+        recipient: 'Minh Anh',
+        body: 'Chúc Giáng sinh an lành!',
+        template: 'velvet-red',
+        created_at: createdAt,
+      },
+    });
+
+    const duplicate = await handle.store.insertLetter({
+      slug: 'storeTestSlug_01',
+      sender: 'Lan',
+      recipient: 'Hùng',
+      body: 'Trùng slug',
+      template: 'kraft',
+      createdAt,
+    });
+    expect(duplicate.ok).toBe(false);
+    if (!duplicate.ok) {
+      expect(duplicate.code).toBe('duplicate_slug');
+    }
+
+    const fetched = await handle.store.getLetterBySlug('storeTestSlug_01');
+    expect(fetched).toEqual(inserted.ok ? inserted.letter : null);
+    expect(await handle.store.getLetterBySlug('nonexistentSlug99')).toBeNull();
+
+    const keyHash = 'f'.repeat(64);
+    expect(await handle.store.checkAndIncrementRateLimit(keyHash, 2, 900)).toBe(true);
+    expect(await handle.store.checkAndIncrementRateLimit(keyHash, 2, 900)).toBe(true);
+    expect(await handle.store.checkAndIncrementRateLimit(keyHash, 2, 900)).toBe(false);
+  });
+
+  it('persists data across restarts on a local PGlite dataDir without re-running applied migrations', async () => {
+    const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'christmas-tree-pglite-'));
+    tempDirsToRemove.push(tempDir);
+    const dataDir = path.join(tempDir, '.pglite-dev');
+
+    const first = await createPgliteStore({ dataDir });
+    expect(first.appliedMigrations).toContain('001_create_letters.sql');
+    await first.store.insertLetter({
+      slug: 'persistSlug_1234',
+      sender: 'An',
+      recipient: 'Bình',
+      body: 'Lưu bền vững trên đĩa!',
+      template: 'forest-green',
+      createdAt: '2026-12-20T09:00:00.000Z',
+    });
+    await first.close();
+
+    const second = await createPgliteStore({ dataDir });
+    handlesToClose.push(second);
+    expect(second.appliedMigrations).toContain('001_create_letters.sql');
+
+    const persisted = await second.store.getLetterBySlug('persistSlug_1234');
+    expect(persisted).toEqual({
+      slug: 'persistSlug_1234',
+      sender: 'An',
+      recipient: 'Bình',
+      body: 'Lưu bền vững trên đĩa!',
+      template: 'forest-green',
+      created_at: '2026-12-20T09:00:00.000Z',
+    });
+  });
+
+  it('returns null from createSupabaseStoreFromEnv when required env vars are missing', () => {
+    expect(createSupabaseStoreFromEnv({})).toBeNull();
+    expect(createSupabaseStoreFromEnv({ SUPABASE_URL: 'https://x.supabase.co' })).toBeNull();
+    expect(createSupabaseStoreFromEnv({ SUPABASE_SERVICE_ROLE_KEY: 'secret' })).toBeNull();
+  });
+
+  it('delegates SQL/RPC operations cleanly in createSupabaseStore and normalizes timestamps & 23505 collisions', async () => {
+    const rpcCalls: Array<{ fn: string; args: Record<string, unknown> }> = [];
+    let insertShouldCollide = false;
+    const storedRow = {
+      slug: 'supaSlug_1234567',
+      sender: 'Bảo Khang',
+      recipient: 'Minh Anh',
+      body: 'Chúc Giáng sinh!',
+      template: 'ivory-gold',
+      created_at: '2026-12-20T12:00:00+00:00',
+    };
+
+    const fakeClient: SupabaseLikeClient = {
+      rpc: async (fn, args) => {
+        rpcCalls.push({ fn, args });
+        return { data: true, error: null };
+      },
+      from: (table) => {
+        expect(table).toBe('letters');
+        return {
+          insert: () => ({
+            select: () => ({
+              single: async () =>
+                insertShouldCollide
+                  ? { data: null, error: { code: '23505', message: 'duplicate key' } }
+                  : { data: storedRow, error: null },
+            }),
+          }),
+          select: () => ({
+            eq: (_col: string, value: string) => ({
+              maybeSingle: async () =>
+                value === storedRow.slug
+                  ? { data: storedRow, error: null }
+                  : { data: null, error: null },
+            }),
+          }),
+        };
+      },
+    };
+
+    const store = createSupabaseStore(fakeClient);
+
+    expect(await store.checkAndIncrementRateLimit('a'.repeat(64), 10, 900)).toBe(true);
+    expect(rpcCalls).toEqual([
+      {
+        fn: 'check_and_increment_rate_limit',
+        args: { p_key_hash: 'a'.repeat(64), p_limit: 10, p_window_seconds: 900 },
+      },
+    ]);
+
+    const inserted = await store.insertLetter({
+      slug: storedRow.slug,
+      sender: storedRow.sender,
+      recipient: storedRow.recipient,
+      body: storedRow.body,
+      template: 'ivory-gold',
+      createdAt: '2026-12-20T12:00:00.000Z',
+    });
+    expect(inserted).toEqual({
+      ok: true,
+      letter: {
+        ...storedRow,
+        template: 'ivory-gold',
+        created_at: '2026-12-20T12:00:00.000Z',
+      },
+    });
+
+    insertShouldCollide = true;
+    const collision = await store.insertLetter({
+      slug: storedRow.slug,
+      sender: storedRow.sender,
+      recipient: storedRow.recipient,
+      body: storedRow.body,
+      template: 'ivory-gold',
+      createdAt: '2026-12-20T12:00:00.000Z',
+    });
+    expect(collision.ok).toBe(false);
+    if (!collision.ok) {
+      expect(collision.code).toBe('duplicate_slug');
+    }
+
+    expect(await store.getLetterBySlug(storedRow.slug)).toEqual({
+      ...storedRow,
+      template: 'ivory-gold',
+      created_at: '2026-12-20T12:00:00.000Z',
+    });
+    expect(await store.getLetterBySlug('missingSlug12345')).toBeNull();
+  });
+});
