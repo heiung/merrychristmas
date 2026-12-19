@@ -1,0 +1,201 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas } from '@react-three/fiber';
+import * as THREE from 'three';
+import type { LetterRecord } from '../../shared/letterValidation';
+import type {
+  ActiveLetterPlacement,
+  BranchAnchor,
+  FlyingLetterState,
+  QualityConfig,
+} from '../types/scene';
+import { generateTreeStructure } from './tree/treeGenerator';
+import { ProceduralTree } from './tree/ProceduralTree';
+import { TreeDecorations } from './tree/TreeDecorations';
+import { StarTopper } from './tree/StarTopper';
+import { WinterEnvironment } from './scene/WinterEnvironment';
+import { Snowfall } from './scene/Snowfall';
+import { BokehLights } from './scene/BokehLights';
+import { CameraRig } from './scene/CameraRig';
+import { PostProcessingRig } from './scene/PostProcessingRig';
+import { HangingLettersGroup, assignLettersToAnchors } from './letters/HangingLettersGroup';
+import { FlyingEnvelope } from './letters/FlyingEnvelope';
+
+export interface ChristmasSceneProps {
+  quality: QualityConfig;
+  letters: LetterRecord[];
+  highlightedSlug: string | null;
+  hoveredSlug: string | null;
+  openingSlug: string | null;
+  focusAnchor: BranchAnchor | null;
+  flyingLetter: FlyingLetterState | null;
+  autoRotateEnabled: boolean;
+  isModalOpen: boolean;
+  reducedMotion: boolean;
+  onAnchorsReady: (anchors: BranchAnchor[]) => void;
+  onHoverChange: (letter: LetterRecord | null) => void;
+  onSelectPlacement: (placement: ActiveLetterPlacement) => void;
+  onOpenComplete: (slug: string) => void;
+  onFlyingLanded: (letter: LetterRecord) => void;
+  onContextLost: () => void;
+  onUserInteract?: () => void;
+}
+
+export default function ChristmasScene({
+  quality,
+  letters,
+  highlightedSlug,
+  hoveredSlug,
+  openingSlug,
+  focusAnchor,
+  flyingLetter,
+  autoRotateEnabled,
+  isModalOpen,
+  reducedMotion,
+  onAnchorsReady,
+  onHoverChange,
+  onSelectPlacement,
+  onOpenComplete,
+  onFlyingLanded,
+  onContextLost,
+  onUserInteract,
+}: ChristmasSceneProps) {
+  const [isTabHidden, setIsTabHidden] = useState(
+    () => typeof document !== 'undefined' && document.hidden,
+  );
+  const cleanupRef = useRef<(() => void) | null>(null);
+
+  const treeData = useMemo(() => generateTreeStructure(quality), [quality]);
+
+  useEffect(() => {
+    onAnchorsReady(treeData.letterAnchors);
+  }, [treeData.letterAnchors, onAnchorsReady]);
+
+  const placements = useMemo(
+    () => assignLettersToAnchors(letters, treeData.letterAnchors, highlightedSlug),
+    [letters, treeData.letterAnchors, highlightedSlug],
+  );
+
+  // Exclude the currently flying letter from hanging prematurely until it lands
+  const visiblePlacements = useMemo(() => {
+    if (!flyingLetter) return placements;
+    return placements.filter((p) => p.letter.slug !== flyingLetter.letter.slug);
+  }, [placements, flyingLetter]);
+
+  // Pause rendering when browser tab is hidden to conserve GPU and battery
+  useEffect(() => {
+    const handleVisibility = () => {
+      setIsTabHidden(document.hidden);
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (cleanupRef.current) {
+        cleanupRef.current();
+        cleanupRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleCreated = useCallback(
+    ({ gl }: { gl: THREE.WebGLRenderer }) => {
+      gl.outputColorSpace = THREE.SRGBColorSpace;
+      gl.shadowMap.enabled = quality.enableShadows;
+      gl.shadowMap.type = THREE.PCFShadowMap;
+      if (quality.enableShadows) {
+        // Tree, trunk, and gifts are static — bake shadow map once instead of every frame
+        gl.shadowMap.autoUpdate = false;
+        gl.shadowMap.needsUpdate = true;
+      }
+
+      const canvas = gl.domElement;
+      canvas.setAttribute('role', 'img');
+      canvas.setAttribute(
+        'aria-label',
+        'Cây thông Giáng sinh 3D tương tác với đèn dây ấm, quả châu, tuyết rơi và các phong bì thư treo trên cành. Kéo để xoay, cuộn để thu phóng, hoặc mở danh sách thư để xem bằng bàn phím.',
+      );
+
+      const handleLost = (event: Event) => {
+        event.preventDefault();
+        onContextLost();
+      };
+      canvas.addEventListener('webglcontextlost', handleLost, false);
+
+      cleanupRef.current = () => {
+        canvas.removeEventListener('webglcontextlost', handleLost, false);
+      };
+    },
+    [quality.enableShadows, onContextLost],
+  );
+
+  const bokehCount = quality.tier === 'high' ? 42 : quality.tier === 'medium' ? 28 : 18;
+
+  return (
+    <Canvas
+      shadows="percentage"
+      dpr={quality.dpr}
+      frameloop={isTabHidden ? 'never' : 'always'}
+      camera={{ fov: 40, near: 0.1, far: 100, position: [0, 3.65, 14.0] }}
+      gl={{
+        antialias: true,
+        powerPreference: 'high-performance',
+        alpha: false,
+        stencil: false,
+        depth: true,
+      }}
+      onCreated={handleCreated}
+      className="h-full w-full touch-none select-none"
+      style={{ background: '#050914', display: 'block' }}
+    >
+      <WinterEnvironment
+        enableShadows={quality.enableShadows}
+        shadowMapSize={quality.shadowMapSize}
+        tier={quality.tier}
+      />
+
+      <ProceduralTree data={treeData} enableShadows={quality.enableShadows} />
+
+      <TreeDecorations
+        data={treeData}
+        reducedMotion={reducedMotion}
+        enableShadows={quality.enableShadows}
+        tier={quality.tier}
+      />
+
+      <StarTopper height={treeData.height} reducedMotion={reducedMotion} />
+
+      <HangingLettersGroup
+        placements={visiblePlacements}
+        hoveredSlug={hoveredSlug}
+        openingSlug={openingSlug}
+        reducedMotion={reducedMotion}
+        onHoverChange={onHoverChange}
+        onSelect={onSelectPlacement}
+        onOpenComplete={onOpenComplete}
+      />
+
+      <FlyingEnvelope
+        flying={flyingLetter}
+        reducedMotion={reducedMotion}
+        onLanded={onFlyingLanded}
+      />
+
+      <Snowfall count={quality.snowFlakes} reducedMotion={reducedMotion} />
+      <BokehLights count={bokehCount} reducedMotion={reducedMotion} />
+
+      <CameraRig
+        focusAnchor={focusAnchor}
+        autoRotateEnabled={autoRotateEnabled}
+        isModalOpen={isModalOpen}
+        reducedMotion={reducedMotion}
+        onUserInteract={onUserInteract}
+      />
+
+      <PostProcessingRig quality={quality} />
+    </Canvas>
+  );
+}

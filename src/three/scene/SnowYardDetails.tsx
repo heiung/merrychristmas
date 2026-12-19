@@ -1,0 +1,755 @@
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import * as THREE from 'three';
+import type { QualityTier } from '../../types/scene';
+import { getCourtyardPathX, getSnowGroundHeight } from './WinterEnvironment';
+
+export interface SnowYardDetailsProps {
+  enableShadows: boolean;
+  tier: QualityTier;
+  snowDriftGeometry: THREE.BufferGeometry;
+  snowDriftMaterial: THREE.MeshStandardMaterial;
+}
+
+interface GiftSpec {
+  pos: [number, number];
+  size: [number, number, number];
+  rotY: number;
+  boxColor: string;
+  ribbonColor: string;
+}
+
+const GIFT_CLUSTERS: GiftSpec[] = [
+  // Front-left cluster (clearly visible outside lower boughs)
+  { pos: [-1.55, 1.78], size: [0.56, 0.36, 0.5], rotY: 0.42, boxColor: '#7b1628', ribbonColor: '#e4c174' },
+  { pos: [-2.12, 1.32], size: [0.46, 0.44, 0.44], rotY: -0.35, boxColor: '#162849', ribbonColor: '#d9b15f' },
+  { pos: [-1.12, 2.05], size: [0.38, 0.25, 0.36], rotY: 0.24, boxColor: '#e5ddd0', ribbonColor: '#1f5139' },
+  // Front-right cluster
+  { pos: [1.62, 1.65], size: [0.54, 0.38, 0.48], rotY: -0.48, boxColor: '#184431', ribbonColor: '#c92337' },
+  { pos: [2.18, 1.18], size: [0.44, 0.34, 0.42], rotY: 0.32, boxColor: '#c99c47', ribbonColor: '#781425' },
+  { pos: [1.25, 2.12], size: [0.36, 0.28, 0.36], rotY: -0.2, boxColor: '#9c1c2e', ribbonColor: '#f0e4cc' },
+  // Rear-left accent cluster
+  { pos: [-1.85, -1.55], size: [0.5, 0.36, 0.46], rotY: 0.65, boxColor: '#172b4d', ribbonColor: '#e8c980' },
+];
+
+const LANTERN_POSITIONS: Array<[number, number]> = [
+  [-3.35, 3.05],
+  [3.55, 2.55],
+  [-4.35, -2.55],
+];
+
+function seededRand(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function buildLanternGlowTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const h = size / 2;
+    const grad = ctx.createRadialGradient(h, h, 2, h, h, h);
+    grad.addColorStop(0.0, 'rgba(255, 198, 108, 0.56)');
+    grad.addColorStop(0.35, 'rgba(255, 168, 72, 0.25)');
+    grad.addColorStop(0.7, 'rgba(255, 138, 48, 0.06)');
+    grad.addColorStop(1.0, 'rgba(255, 120, 32, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function buildSteppingStoneGeometry(): THREE.BufferGeometry {
+  const geo = new THREE.CylinderGeometry(0.36, 0.4, 0.09, 7, 1);
+  const pos = geo.getAttribute('position');
+  for (let i = 0; i < pos.count; i += 1) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const ang = Math.atan2(z, x);
+    const wobble = 1.0 + Math.sin(ang * 3.0 + 0.7) * 0.12 + Math.cos(ang * 2.0 - 0.5) * 0.08;
+    pos.setXYZ(i, x * wobble * 1.18, y, z * wobble * 0.86);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+interface LuxuryGiftProps {
+  spec: GiftSpec;
+  enableShadows: boolean;
+  snowMaterial: THREE.MeshStandardMaterial;
+  snowGeometry: THREE.BufferGeometry;
+}
+
+function LuxuryGift({ spec, enableShadows, snowMaterial, snowGeometry }: LuxuryGiftProps) {
+  const [w, h, d] = spec.size;
+  const groundY = getSnowGroundHeight(spec.pos[0], spec.pos[1]);
+  const ribbonW = Math.min(w, d) * 0.14;
+  const lidH = Math.max(0.048, h * 0.19);
+
+  return (
+    <group
+      position={[spec.pos[0], groundY - 0.012, spec.pos[1]]}
+      rotation={[0, spec.rotY, 0]}
+    >
+      {/* Box body */}
+      <mesh
+        position={[0, h * 0.5, 0]}
+        castShadow={enableShadows}
+        receiveShadow={enableShadows}
+      >
+        <boxGeometry args={[w, h, d]} />
+        <meshStandardMaterial color={spec.boxColor} roughness={0.6} metalness={0.08} />
+      </mesh>
+
+      {/* Fitted overhanging lid */}
+      <mesh
+        position={[0, h - lidH * 0.42, 0]}
+        castShadow={enableShadows}
+        receiveShadow={enableShadows}
+      >
+        <boxGeometry args={[w + 0.028, lidH, d + 0.028]} />
+        <meshStandardMaterial color={spec.boxColor} roughness={0.54} metalness={0.08} />
+      </mesh>
+
+      {/* Cross satin ribbons */}
+      <mesh position={[0, h * 0.5 + 0.008, 0]} receiveShadow={enableShadows}>
+        <boxGeometry args={[w + 0.038, h + 0.015, ribbonW]} />
+        <meshPhysicalMaterial
+          color={spec.ribbonColor}
+          roughness={0.3}
+          metalness={0.56}
+          clearcoat={0.42}
+        />
+      </mesh>
+      <mesh position={[0, h * 0.5 + 0.008, 0]} receiveShadow={enableShadows}>
+        <boxGeometry args={[ribbonW, h + 0.015, d + 0.038]} />
+        <meshPhysicalMaterial
+          color={spec.ribbonColor}
+          roughness={0.3}
+          metalness={0.56}
+          clearcoat={0.42}
+        />
+      </mesh>
+
+      {/* Sculpted double-loop bow */}
+      <group position={[0, h + 0.026, 0]}>
+        <mesh position={[-0.048, 0.028, 0]} rotation={[0.1, 0.22, 0.52]}>
+          <torusGeometry args={[0.048, 0.014, 8, 16]} />
+          <meshPhysicalMaterial color={spec.ribbonColor} roughness={0.28} metalness={0.6} />
+        </mesh>
+        <mesh position={[0.048, 0.028, 0]} rotation={[0.1, -0.22, -0.52]}>
+          <torusGeometry args={[0.048, 0.014, 8, 16]} />
+          <meshPhysicalMaterial color={spec.ribbonColor} roughness={0.28} metalness={0.6} />
+        </mesh>
+        <mesh position={[0, 0.016, 0]}>
+          <sphereGeometry args={[0.025, 10, 8]} />
+          <meshPhysicalMaterial color={spec.ribbonColor} roughness={0.28} metalness={0.6} />
+        </mesh>
+      </group>
+
+      {/* Thin sculpted snow dusting resting on lid corner */}
+      <mesh
+        geometry={snowGeometry}
+        material={snowMaterial}
+        position={[w * 0.16, h + 0.016, -d * 0.15]}
+        scale={[w * 0.34, 0.028, d * 0.32]}
+        receiveShadow={enableShadows}
+      />
+    </group>
+  );
+}
+
+interface SnowLanternProps {
+  position: [number, number];
+  hasLight: boolean;
+  enableShadows: boolean;
+  glowTex: THREE.CanvasTexture;
+  ironMat: THREE.MeshStandardMaterial;
+  cedarMat: THREE.MeshStandardMaterial;
+  candleMat: THREE.MeshBasicMaterial;
+  snowGeometry: THREE.BufferGeometry;
+  snowMaterial: THREE.MeshStandardMaterial;
+}
+
+function SnowLantern({
+  position,
+  hasLight,
+  enableShadows,
+  glowTex,
+  ironMat,
+  cedarMat,
+  candleMat,
+  snowGeometry,
+  snowMaterial,
+}: SnowLanternProps) {
+  const groundY = getSnowGroundHeight(position[0], position[1]);
+  const postH = 0.88;
+  const housingY = postH + 0.18;
+
+  return (
+    <group position={[position[0], groundY - 0.03, position[1]]}>
+      {/* Firm dark cedar post */}
+      <mesh
+        position={[0, postH * 0.5, 0]}
+        material={cedarMat}
+        castShadow={enableShadows}
+        receiveShadow={enableShadows}
+      >
+        <cylinderGeometry args={[0.055, 0.068, postH, 8]} />
+      </mesh>
+
+      {/* Iron mounting collar & lantern base tray */}
+      <mesh position={[0, postH + 0.01, 0]} material={ironMat} castShadow={enableShadows}>
+        <boxGeometry args={[0.24, 0.04, 0.24]} />
+      </mesh>
+
+      {/* 4 slender wrought-iron corner bars */}
+      {[
+        [-0.095, -0.095],
+        [0.095, -0.095],
+        [-0.095, 0.095],
+        [0.095, 0.095],
+      ].map(([cx, cz], idx) => (
+        <mesh
+          key={idx}
+          position={[cx, housingY, cz]}
+          material={ironMat}
+          castShadow={enableShadows}
+        >
+          <boxGeometry args={[0.02, 0.3, 0.02]} />
+        </mesh>
+      ))}
+
+      {/* Warm glowing amber candle core (subtle tight bloom via HDR toneMapped: false) */}
+      <mesh position={[0, housingY - 0.015, 0]} material={candleMat}>
+        <cylinderGeometry args={[0.042, 0.046, 0.15, 10]} />
+      </mesh>
+      <mesh position={[0, housingY + 0.08, 0]} material={candleMat}>
+        <coneGeometry args={[0.024, 0.065, 8]} />
+      </mesh>
+
+      {/* Sloped iron lantern roof */}
+      <mesh
+        position={[0, housingY + 0.19, 0]}
+        rotation={[0, Math.PI / 4, 0]}
+        material={ironMat}
+        castShadow={enableShadows}
+      >
+        <coneGeometry args={[0.23, 0.13, 4]} />
+      </mesh>
+      <mesh position={[0, housingY + 0.27, 0]} material={ironMat}>
+        <sphereGeometry args={[0.025, 8, 6]} />
+      </mesh>
+
+      {/* Sculpted snow cap resting on lantern roof */}
+      <mesh
+        geometry={snowGeometry}
+        material={snowMaterial}
+        position={[0, housingY + 0.22, 0]}
+        scale={[0.17, 0.055, 0.17]}
+      />
+
+      {/* Soft amber light pool disc on the snow underneath */}
+      <mesh position={[0, 0.048, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[2.9, 2.9]} />
+        <meshBasicMaterial
+          map={glowTex}
+          transparent
+          opacity={0.78}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+        />
+      </mesh>
+
+      {hasLight && (
+        <pointLight
+          position={[0, housingY + 0.02, 0]}
+          color="#ffb454"
+          intensity={1.85}
+          distance={4.5}
+          decay={2}
+        />
+      )}
+    </group>
+  );
+}
+
+export function SnowYardDetails({
+  enableShadows,
+  tier,
+  snowDriftGeometry,
+  snowDriftMaterial,
+}: SnowYardDetailsProps) {
+  const stonesRef = useRef<THREE.InstancedMesh>(null);
+  const stoneSnowRef = useRef<THREE.InstancedMesh>(null);
+  const fencePostsRef = useRef<THREE.InstancedMesh>(null);
+  const fenceRailsRef = useRef<THREE.InstancedMesh>(null);
+  const fenceCapsRef = useRef<THREE.InstancedMesh>(null);
+  const pineTrunksRef = useRef<THREE.InstancedMesh>(null);
+  const pineLowerRef = useRef<THREE.InstancedMesh>(null);
+  const pineMidRef = useRef<THREE.InstancedMesh>(null);
+  const pineTopRef = useRef<THREE.InstancedMesh>(null);
+  const pineSnowLowerRef = useRef<THREE.InstancedMesh>(null);
+  const pineSnowMidRef = useRef<THREE.InstancedMesh>(null);
+  const pineSnowTopRef = useRef<THREE.InstancedMesh>(null);
+  const yardBanksRef = useRef<THREE.InstancedMesh>(null);
+
+  const glowTex = useMemo(() => buildLanternGlowTexture(), []);
+  const steppingStoneGeo = useMemo(() => buildSteppingStoneGeometry(), []);
+  const postGeo = useMemo(() => new THREE.CylinderGeometry(0.068, 0.078, 0.88, 7), []);
+  const railGeo = useMemo(() => new THREE.BoxGeometry(1, 0.075, 0.055), []);
+  const pineTrunkGeo = useMemo(() => new THREE.CylinderGeometry(0.11, 0.19, 1.0, 6), []);
+  const pineConeGeo = useMemo(() => new THREE.ConeGeometry(1, 1, 7), []);
+
+  const ironMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#202630',
+        roughness: 0.42,
+        metalness: 0.78,
+      }),
+    [],
+  );
+
+  const cedarMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#3c291e',
+        roughness: 0.88,
+        metalness: 0.04,
+      }),
+    [],
+  );
+
+  const candleMat = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(2.1, 1.45, 0.55),
+        toneMapped: false,
+      }),
+    [],
+  );
+
+  const slateMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#5e6e82',
+        roughness: 0.88,
+        metalness: 0.05,
+      }),
+    [],
+  );
+
+  const distantPineMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#173629',
+        roughness: 0.9,
+        metalness: 0.02,
+      }),
+    [],
+  );
+
+  // Precompute deterministic layout arrays
+  const steppingStones = useMemo(() => {
+    const arr: Array<{ pos: [number, number, number]; rotY: number; scl: [number, number, number] }> = [];
+    for (let i = 0; i < 8; i += 1) {
+      const z = 2.95 + (i / 7) * 4.7;
+      const sideOffset = (i % 2 === 0 ? -1 : 1) * 0.24;
+      const x = getCourtyardPathX(z) + sideOffset;
+      const y = getSnowGroundHeight(x, z) + 0.015;
+      const sx = 0.86 + (i % 3) * 0.09;
+      const sz = 0.84 + ((i + 1) % 3) * 0.08;
+      arr.push({ pos: [x, y, z], rotY: i * 1.13 + 0.4, scl: [sx, 1, sz] });
+    }
+    return arr;
+  }, []);
+
+  const fenceData = useMemo(() => {
+    const posts: Array<[number, number, number]> = [];
+    const rails: Array<{ pos: [number, number, number]; rotY: number; len: number }> = [];
+    const caps: Array<{ pos: [number, number, number]; rotY: number; len: number }> = [];
+
+    const buildArc = (startAngle: number, endAngle: number, radius: number, segments: number) => {
+      const pts: Array<[number, number, number]> = [];
+      for (let i = 0; i <= segments; i += 1) {
+        const t = i / segments;
+        const a = startAngle + (endAngle - startAngle) * t;
+        const x = Math.sin(a) * radius;
+        const z = Math.cos(a) * radius;
+        const y = getSnowGroundHeight(x, z);
+        pts.push([x, y, z]);
+        posts.push([x, y + 0.36, z]);
+      }
+      for (let i = 0; i < segments; i += 1) {
+        const p0 = pts[i];
+        const p1 = pts[i + 1];
+        const mx = (p0[0] + p1[0]) * 0.5;
+        const my = (p0[1] + p1[1]) * 0.5;
+        const mz = (p0[2] + p1[2]) * 0.5;
+        const dx = p1[0] - p0[0];
+        const dz = p1[2] - p0[2];
+        const len = Math.hypot(dx, dz) + 0.08;
+        const rotY = Math.atan2(dx, dz) + Math.PI * 0.5;
+        rails.push({ pos: [mx, my + 0.6, mz], rotY, len });
+        rails.push({ pos: [mx, my + 0.31, mz], rotY, len });
+        caps.push({ pos: [mx, my + 0.655, mz], rotY, len: len * 0.46 });
+      }
+    };
+
+    // Two curved rustic split-rail arcs framing rear-left and rear-right midground
+    buildArc(Math.PI * 0.68, Math.PI * 1.12, 8.8, 5);
+    buildArc(-Math.PI * 1.12, -Math.PI * 0.68, 8.9, 5);
+
+    return { posts, rails, caps };
+  }, []);
+
+  const pineData = useMemo(() => {
+    const targetCount = tier === 'low' ? 12 : 22;
+    const rand = seededRand(20261224);
+    const items: Array<{ x: number; y: number; z: number; h: number; r: number }> = [];
+    let attempts = 0;
+    while (items.length < targetCount && attempts < 200) {
+      attempts += 1;
+      const a = rand() * Math.PI * 2;
+      const radius = 13.5 + rand() * 10.0;
+      const x = Math.sin(a) * radius;
+      const z = Math.cos(a) * radius;
+      // Keep direct front camera corridor & central sightline behind star topper open
+      if (z > 5.0 && Math.abs(x) < 5.5) continue;
+      if (z < -10 && Math.abs(x) < 2.8) continue;
+      const tooClose = items.some((p) => Math.hypot(p.x - x, p.z - z) < 3.1);
+      if (tooClose) continue;
+      const y = getSnowGroundHeight(x, z) - 0.12;
+      const h = 3.6 + rand() * 2.8;
+      const r = 1.05 + rand() * 0.58;
+      items.push({ x, y, z, h, r });
+    }
+    return items;
+  }, [tier]);
+
+  const snowBanks = useMemo(() => {
+    const specs: Array<{ pos: [number, number]; scl: [number, number, number]; rot: number }> = [
+      // Around gifts
+      { pos: [-1.75, 1.48], scl: [0.68, 0.18, 0.56], rot: 0.4 },
+      { pos: [1.72, 1.52], scl: [0.66, 0.17, 0.54], rot: 1.8 },
+      { pos: [-1.82, -1.6], scl: [0.58, 0.16, 0.48], rot: 2.5 },
+      // Around lantern bases
+      { pos: [-3.35, 3.05], scl: [0.58, 0.18, 0.52], rot: 0.9 },
+      { pos: [3.55, 2.55], scl: [0.6, 0.18, 0.54], rot: 2.1 },
+      { pos: [-4.35, -2.55], scl: [0.64, 0.2, 0.56], rot: 3.8 },
+      // Flank sculpted path snow banks
+      { pos: [-1.85, 3.6], scl: [0.95, 0.2, 0.72], rot: 0.3 },
+      { pos: [1.95, 3.8], scl: [0.98, 0.22, 0.74], rot: 1.4 },
+      { pos: [-2.15, 5.4], scl: [1.15, 0.24, 0.85], rot: 2.2 },
+      { pos: [2.25, 5.6], scl: [1.1, 0.23, 0.8], rot: 0.7 },
+      { pos: [-2.45, 7.1], scl: [1.22, 0.26, 0.88], rot: 1.9 },
+      { pos: [2.4, 7.25], scl: [1.18, 0.25, 0.82], rot: 3.1 },
+      // Midground fence post snow pillows
+      { pos: [5.4, -6.9], scl: [0.95, 0.24, 0.68], rot: 0.5 },
+      { pos: [-5.6, -6.7], scl: [0.98, 0.25, 0.7], rot: 1.7 },
+    ];
+    return specs.map((b) => ({
+      pos: [b.pos[0], getSnowGroundHeight(b.pos[0], b.pos[1]) - 0.02, b.pos[1]] as [number, number, number],
+      scl: b.scl,
+      rot: b.rot,
+    }));
+  }, []);
+
+  useLayoutEffect(() => {
+    const mat = new THREE.Matrix4();
+    const pos = new THREE.Vector3();
+    const quat = new THREE.Quaternion();
+    const euler = new THREE.Euler();
+    const scl = new THREE.Vector3();
+
+    // Stepping stones + tiny snow rim cushions
+    if (stonesRef.current && stoneSnowRef.current) {
+      steppingStones.forEach((s, i) => {
+        pos.set(s.pos[0], s.pos[1], s.pos[2]);
+        euler.set(0, s.rotY, 0);
+        quat.setFromEuler(euler);
+        scl.set(s.scl[0], s.scl[1], s.scl[2]);
+        mat.compose(pos, quat, scl);
+        stonesRef.current!.setMatrixAt(i, mat);
+
+        const side = i % 2 === 0 ? -1 : 1;
+        pos.set(s.pos[0] + side * 0.26, s.pos[1] - 0.01, s.pos[2] - 0.14);
+        scl.set(0.24, 0.06, 0.2);
+        mat.compose(pos, quat, scl);
+        stoneSnowRef.current!.setMatrixAt(i, mat);
+      });
+      stonesRef.current.count = steppingStones.length;
+      stonesRef.current.instanceMatrix.needsUpdate = true;
+      stoneSnowRef.current.count = steppingStones.length;
+      stoneSnowRef.current.instanceMatrix.needsUpdate = true;
+    }
+
+    // Fence posts, rails & snow caps
+    if (fencePostsRef.current && fenceRailsRef.current && fenceCapsRef.current) {
+      quat.identity();
+      scl.set(1, 1, 1);
+      fenceData.posts.forEach((p, i) => {
+        pos.set(p[0], p[1], p[2]);
+        mat.compose(pos, quat, scl);
+        fencePostsRef.current!.setMatrixAt(i, mat);
+      });
+      fencePostsRef.current.count = fenceData.posts.length;
+      fencePostsRef.current.instanceMatrix.needsUpdate = true;
+
+      fenceData.rails.forEach((r, i) => {
+        pos.set(r.pos[0], r.pos[1], r.pos[2]);
+        euler.set(0, r.rotY, 0);
+        quat.setFromEuler(euler);
+        scl.set(r.len, 1, 1);
+        mat.compose(pos, quat, scl);
+        fenceRailsRef.current!.setMatrixAt(i, mat);
+      });
+      fenceRailsRef.current.count = fenceData.rails.length;
+      fenceRailsRef.current.instanceMatrix.needsUpdate = true;
+
+      fenceData.caps.forEach((c, i) => {
+        pos.set(c.pos[0], c.pos[1], c.pos[2]);
+        euler.set(0, c.rotY, 0);
+        quat.setFromEuler(euler);
+        scl.set(c.len, 0.048, 0.068);
+        mat.compose(pos, quat, scl);
+        fenceCapsRef.current!.setMatrixAt(i, mat);
+      });
+      fenceCapsRef.current.count = fenceData.caps.length;
+      fenceCapsRef.current.instanceMatrix.needsUpdate = true;
+    }
+
+    // Distant alpine snow-laden pines
+    if (
+      pineTrunksRef.current &&
+      pineLowerRef.current &&
+      pineMidRef.current &&
+      pineTopRef.current &&
+      pineSnowLowerRef.current &&
+      pineSnowMidRef.current &&
+      pineSnowTopRef.current
+    ) {
+      quat.identity();
+      pineData.forEach((p, i) => {
+        // Trunk
+        pos.set(p.x, p.y + p.h * 0.16, p.z);
+        scl.set(p.r * 0.52, p.h * 0.34, p.r * 0.52);
+        mat.compose(pos, quat, scl);
+        pineTrunksRef.current!.setMatrixAt(i, mat);
+
+        // Lower tier + snow cap
+        pos.set(p.x, p.y + p.h * 0.36, p.z);
+        scl.set(p.r, p.h * 0.42, p.r);
+        mat.compose(pos, quat, scl);
+        pineLowerRef.current!.setMatrixAt(i, mat);
+
+        pos.set(p.x, p.y + p.h * 0.47, p.z);
+        scl.set(p.r * 0.8, p.h * 0.22, p.r * 0.8);
+        mat.compose(pos, quat, scl);
+        pineSnowLowerRef.current!.setMatrixAt(i, mat);
+
+        // Mid tier + snow cap
+        pos.set(p.x, p.y + p.h * 0.62, p.z);
+        scl.set(p.r * 0.78, p.h * 0.38, p.r * 0.78);
+        mat.compose(pos, quat, scl);
+        pineMidRef.current!.setMatrixAt(i, mat);
+
+        pos.set(p.x, p.y + p.h * 0.72, p.z);
+        scl.set(p.r * 0.6, p.h * 0.2, p.r * 0.6);
+        mat.compose(pos, quat, scl);
+        pineSnowMidRef.current!.setMatrixAt(i, mat);
+
+        // Top tier + snow cap
+        pos.set(p.x, p.y + p.h * 0.85, p.z);
+        scl.set(p.r * 0.52, p.h * 0.32, p.r * 0.52);
+        mat.compose(pos, quat, scl);
+        pineTopRef.current!.setMatrixAt(i, mat);
+
+        pos.set(p.x, p.y + p.h * 0.92, p.z);
+        scl.set(p.r * 0.4, p.h * 0.18, p.r * 0.4);
+        mat.compose(pos, quat, scl);
+        pineSnowTopRef.current!.setMatrixAt(i, mat);
+      });
+
+      const n = pineData.length;
+      [
+        pineTrunksRef.current,
+        pineLowerRef.current,
+        pineMidRef.current,
+        pineTopRef.current,
+        pineSnowLowerRef.current,
+        pineSnowMidRef.current,
+        pineSnowTopRef.current,
+      ].forEach((mesh) => {
+        mesh.count = n;
+        mesh.instanceMatrix.needsUpdate = true;
+      });
+    }
+
+    // Courtyard snow banks
+    if (yardBanksRef.current) {
+      snowBanks.forEach((b, i) => {
+        pos.set(b.pos[0], b.pos[1], b.pos[2]);
+        euler.set(0, b.rot, 0);
+        quat.setFromEuler(euler);
+        scl.set(b.scl[0], b.scl[1], b.scl[2]);
+        mat.compose(pos, quat, scl);
+        yardBanksRef.current!.setMatrixAt(i, mat);
+      });
+      yardBanksRef.current.count = snowBanks.length;
+      yardBanksRef.current.instanceMatrix.needsUpdate = true;
+    }
+  }, [steppingStones, fenceData, pineData, snowBanks]);
+
+  useEffect(() => {
+    return () => {
+      glowTex.dispose();
+      steppingStoneGeo.dispose();
+      postGeo.dispose();
+      railGeo.dispose();
+      pineTrunkGeo.dispose();
+      pineConeGeo.dispose();
+      ironMat.dispose();
+      cedarMat.dispose();
+      candleMat.dispose();
+      slateMat.dispose();
+      distantPineMat.dispose();
+    };
+  }, [
+    glowTex,
+    steppingStoneGeo,
+    postGeo,
+    railGeo,
+    pineTrunkGeo,
+    pineConeGeo,
+    ironMat,
+    cedarMat,
+    candleMat,
+    slateMat,
+    distantPineMat,
+  ]);
+
+  return (
+    <group name="snow-yard-details">
+      {/* 7 visible luxury wrapped gift boxes encircling outer tree skirt */}
+      {GIFT_CLUSTERS.map((spec, idx) => (
+        <LuxuryGift
+          key={idx}
+          spec={spec}
+          enableShadows={enableShadows}
+          snowMaterial={snowDriftMaterial}
+          snowGeometry={snowDriftGeometry}
+        />
+      ))}
+
+      {/* 3 glowing vintage wrought-iron snow lanterns */}
+      {LANTERN_POSITIONS.map((p, idx) => (
+        <SnowLantern
+          key={idx}
+          position={p}
+          hasLight={tier !== 'low' && idx < 2}
+          enableShadows={enableShadows}
+          glowTex={glowTex}
+          ironMat={ironMat}
+          cedarMat={cedarMat}
+          candleMat={candleMat}
+          snowGeometry={snowDriftGeometry}
+          snowMaterial={snowDriftMaterial}
+        />
+      ))}
+
+      {/* 8 frosted slate stepping stones lining the winding snow path */}
+      <instancedMesh
+        ref={stonesRef}
+        args={[steppingStoneGeo, slateMat, steppingStones.length]}
+        frustumCulled={false}
+        receiveShadow={enableShadows}
+      />
+      <instancedMesh
+        ref={stoneSnowRef}
+        args={[snowDriftGeometry, snowDriftMaterial, steppingStones.length]}
+        frustumCulled={false}
+        receiveShadow={enableShadows}
+      />
+
+      {/* Rustic snow-capped split-rail fence arcs framing rear midground */}
+      <instancedMesh
+        ref={fencePostsRef}
+        args={[postGeo, cedarMat, fenceData.posts.length]}
+        frustumCulled={false}
+        castShadow={enableShadows}
+        receiveShadow={enableShadows}
+      />
+      <instancedMesh
+        ref={fenceRailsRef}
+        args={[railGeo, cedarMat, fenceData.rails.length]}
+        frustumCulled={false}
+        castShadow={enableShadows}
+        receiveShadow={enableShadows}
+      />
+      <instancedMesh
+        ref={fenceCapsRef}
+        args={[snowDriftGeometry, snowDriftMaterial, fenceData.caps.length]}
+        frustumCulled={false}
+        receiveShadow={enableShadows}
+      />
+
+      {/* Distant alpine snow-laden pine forest ring grounding the horizon */}
+      <instancedMesh
+        ref={pineTrunksRef}
+        args={[pineTrunkGeo, cedarMat, pineData.length]}
+        frustumCulled={false}
+      />
+      <instancedMesh
+        ref={pineLowerRef}
+        args={[pineConeGeo, distantPineMat, pineData.length]}
+        frustumCulled={false}
+      />
+      <instancedMesh
+        ref={pineMidRef}
+        args={[pineConeGeo, distantPineMat, pineData.length]}
+        frustumCulled={false}
+      />
+      <instancedMesh
+        ref={pineTopRef}
+        args={[pineConeGeo, distantPineMat, pineData.length]}
+        frustumCulled={false}
+      />
+      <instancedMesh
+        ref={pineSnowLowerRef}
+        args={[pineConeGeo, snowDriftMaterial, pineData.length]}
+        frustumCulled={false}
+      />
+      <instancedMesh
+        ref={pineSnowMidRef}
+        args={[pineConeGeo, snowDriftMaterial, pineData.length]}
+        frustumCulled={false}
+      />
+      <instancedMesh
+        ref={pineSnowTopRef}
+        args={[pineConeGeo, snowDriftMaterial, pineData.length]}
+        frustumCulled={false}
+      />
+
+      {/* Natural sculpted snow banks hugging gifts, lanterns, path edges & fence */}
+      <instancedMesh
+        ref={yardBanksRef}
+        args={[snowDriftGeometry, snowDriftMaterial, snowBanks.length]}
+        frustumCulled={false}
+        receiveShadow={enableShadows}
+      />
+    </group>
+  );
+}
