@@ -14,7 +14,8 @@ const BASE_RADIUS = 2.25;
 const NUM_WHORLS = 24;
 const MIN_WHORL_Y = 0.6;
 const MAX_WHORL_Y = 6.32;
-const MIN_ORNAMENT_LETTER_DIST = 0.45;
+const MIN_ORNAMENT_LETTER_DIST = 0.42;
+const ENVELOPE_HOOK_Y = 0.245;
 
 function mulberry32(seed: number): () => number {
   let state = seed >>> 0;
@@ -361,7 +362,111 @@ export function generateTreeStructure(quality: QualityConfig): TreeStructureData
     return maxR;
   };
 
-  // Weighted foliage distribution across every branch curve
+  // Build 14 sturdy physical woody hanging twigs & exact letter anchor coordinates
+  // BEFORE needle placement so fresh spruce needles naturally grow along every hanging twig.
+  const letterSpecs: Array<{ id: number; angle: number; y: number; tierIndex: number }> = [
+    // Hero front pair
+    { id: 0, angle: 0.32, y: 2.65, tierIndex: 7 },   // Front-right hero
+    { id: 1, angle: -0.62, y: 3.15, tierIndex: 9 },  // Front-left hero
+    // Remaining front & flanking sides
+    { id: 2, angle: -0.14, y: 1.88, tierIndex: 4 },
+    { id: 3, angle: 0.88, y: 1.98, tierIndex: 5 },
+    { id: 4, angle: 0.72, y: 3.82, tierIndex: 11 },
+    { id: 5, angle: -1.18, y: 2.28, tierIndex: 6 },
+    // Wrap gracefully around sides & back for full 360° orbit
+    { id: 6, angle: -1.04, y: 4.18, tierIndex: 13 },
+    { id: 7, angle: 1.48, y: 3.05, tierIndex: 9 },
+    { id: 8, angle: 1.82, y: 1.82, tierIndex: 4 },
+    { id: 9, angle: -1.86, y: 3.45, tierIndex: 10 },
+    { id: 10, angle: 2.38, y: 2.52, tierIndex: 7 },
+    { id: 11, angle: -2.42, y: 2.15, tierIndex: 5 },
+    { id: 12, angle: 2.75, y: 3.92, tierIndex: 12 },
+    { id: 13, angle: -3.02, y: 3.08, tierIndex: 9 },
+  ];
+
+  const primaryCurves = branchCurves.filter((c) => c.isPrimary);
+  const letterTwigSpots: THREE.Vector3[] = [];
+  const letterAnchors: BranchAnchor[] = letterSpecs.map((spec) => {
+    const outerR = sampleOuterEnvelope(spec.y, spec.angle);
+    const hookR = outerR + 0.085;
+    const sinA = Math.sin(spec.angle);
+    const cosA = Math.cos(spec.angle);
+    const bx = sinA * hookR;
+    const bz = cosA * hookR;
+    const by = spec.y + ENVELOPE_HOOK_Y;
+    const hookPoint = new THREE.Vector3(bx, by, bz);
+    letterTwigSpots.push(hookPoint);
+
+    // Find closest parent primary branch near (spec.y, spec.angle) to originate the woody hanging twig
+    let bestParent: BranchCurve | null = null;
+    let bestScore = Infinity;
+    for (let i = 0; i < primaryCurves.length; i += 1) {
+      const pc = primaryCurves[i];
+      const midPt = pc.points[Math.min(pc.points.length - 1, 2)];
+      const pcAz = Math.atan2(midPt.x, midPt.z);
+      const dAng = angleDiff(pcAz, spec.angle);
+      const dY = Math.abs(midPt.y - by);
+      const score = dY * 1.6 + dAng * 0.9;
+      if (score < bestScore) {
+        bestScore = score;
+        bestParent = pc;
+      }
+    }
+
+    let originPt: THREE.Vector3;
+    if (bestParent) {
+      evalPolyline(bestParent.points, 0.56, tmpA, tmpDir);
+      originPt = tmpA.clone();
+      // Keep origin well inside hookPoint radius so twig always grows outward naturally
+      if (Math.hypot(originPt.x, originPt.z) > hookR * 0.72) {
+        originPt.set(sinA * hookR * 0.45, by + 0.14, cosA * hookR * 0.45);
+      }
+    } else {
+      originPt = new THREE.Vector3(sinA * hookR * 0.42, by + 0.14, cosA * hookR * 0.42);
+    }
+
+    const midPt = originPt.clone().lerp(hookPoint, 0.58);
+    midPt.y += 0.04;
+    const tipPt = new THREE.Vector3(
+      bx + sinA * 0.095,
+      by - 0.012,
+      bz + cosA * 0.095,
+    );
+
+    const supportBranch: BranchCurve = {
+      points: [originPt, midPt, hookPoint, tipPt],
+      tierT: Math.max(0, Math.min(1, (spec.y - MIN_WHORL_Y) / (MAX_WHORL_Y - MIN_WHORL_Y))),
+      length: originPt.distanceTo(tipPt),
+      isPrimary: false,
+      isLeader: false,
+      radiusStart: 0.017,
+      radiusEnd: 0.006,
+    };
+    branchCurves.push(supportBranch);
+    addCurveStems(supportBranch, false);
+
+    const dir = new THREE.Vector3(sinA, 0.02, cosA).normalize();
+    return {
+      id: spec.id,
+      position: [bx, by - ENVELOPE_HOOK_Y, bz],
+      outwardDir: [dir.x, dir.y, dir.z],
+      tierIndex: spec.tierIndex,
+    };
+  });
+
+  // Precompute fast spatial lookup cache for real support branches (O(1) ornament attachment)
+  const supportCurves = branchCurves
+    .filter((c) => !c.isLeader && c.length >= 0.32)
+    .map((c) => {
+      const samplePt = c.points[Math.min(c.points.length - 1, Math.floor(c.points.length * 0.72))];
+      return {
+        curve: c,
+        avgY: samplePt.y,
+        az: Math.atan2(samplePt.x, samplePt.z),
+      };
+    });
+
+  // Weighted foliage distribution across every branch curve (including new letter hanging twigs)
   const totalWeight = branchCurves.reduce((acc, c) => {
     const w = c.isLeader
       ? c.length * 2.2
@@ -473,6 +578,16 @@ export function generateTreeStructure(quality: QualityConfig): TreeStructureData
       const u = Math.min(0.99, Math.max(0.03, (k + rand()) / quota));
       evalPolyline(curve.points, u, tmpA, tmpDir);
 
+      // Leave a tiny clean clearing right around each brass envelope ring so needles never clip the ring
+      let nearRing = false;
+      for (let lr = 0; lr < letterTwigSpots.length; lr += 1) {
+        if (tmpA.distanceToSquared(letterTwigSpots[lr]) < 0.036 * 0.036) {
+          nearRing = true;
+          break;
+        }
+      }
+      if (nearRing) continue;
+
       // Alternating pinnate / herringbone feather placement (left / right / upper-splayed)
       const mod3 = k % 3;
       const sideSign = mod3 === 0 ? 1 : mod3 === 1 ? -1 : (rand() > 0.5 ? 1 : -1) * 0.35;
@@ -560,41 +675,6 @@ export function generateTreeStructure(quality: QualityConfig): TreeStructureData
     tmpMat.toArray(snowCapMatrices, i * 16);
   }
 
-  // 14 well-spaced letter anchors protruding cleanly outside outer foliage envelope
-  const letterSpecs: Array<{ id: number; angle: number; y: number; tierIndex: number }> = [
-    // Hero front pair
-    { id: 0, angle: 0.32, y: 2.65, tierIndex: 7 },   // Front-right hero
-    { id: 1, angle: -0.62, y: 3.15, tierIndex: 9 },  // Front-left hero
-    // Remaining front & flanking sides
-    { id: 2, angle: -0.14, y: 1.88, tierIndex: 4 },
-    { id: 3, angle: 0.88, y: 1.98, tierIndex: 5 },
-    { id: 4, angle: 0.72, y: 3.82, tierIndex: 11 },
-    { id: 5, angle: -1.18, y: 2.28, tierIndex: 6 },
-    // Wrap gracefully around sides & back for full 360° orbit
-    { id: 6, angle: -1.04, y: 4.18, tierIndex: 13 },
-    { id: 7, angle: 1.48, y: 3.05, tierIndex: 9 },
-    { id: 8, angle: 1.82, y: 1.82, tierIndex: 4 },
-    { id: 9, angle: -1.86, y: 3.45, tierIndex: 10 },
-    { id: 10, angle: 2.38, y: 2.52, tierIndex: 7 },
-    { id: 11, angle: -2.42, y: 2.15, tierIndex: 5 },
-    { id: 12, angle: 2.75, y: 3.92, tierIndex: 12 },
-    { id: 13, angle: -3.02, y: 3.08, tierIndex: 9 },
-  ];
-
-  const letterAnchors: BranchAnchor[] = letterSpecs.map((spec) => {
-    const outerR = sampleOuterEnvelope(spec.y, spec.angle);
-    const anchorR = outerR + 0.25;
-    const x = Math.sin(spec.angle) * anchorR;
-    const z = Math.cos(spec.angle) * anchorR;
-    const dir = new THREE.Vector3(Math.sin(spec.angle), 0.035, Math.cos(spec.angle)).normalize();
-    return {
-      id: spec.id,
-      position: [x, spec.y, z],
-      outwardDir: [dir.x, dir.y, dir.z],
-      tierIndex: spec.tierIndex,
-    };
-  });
-
   const isFarFromLetters = (pos: THREE.Vector3, minDist = MIN_ORNAMENT_LETTER_DIST): boolean => {
     const minSq = minDist * minDist;
     for (let i = 0; i < letterAnchors.length; i += 1) {
@@ -603,29 +683,63 @@ export function generateTreeStructure(quality: QualityConfig): TreeStructureData
       const dy = pos.y - a[1];
       const dz = pos.z - a[2];
       if (dx * dx + dy * dy + dz * dz < minSq) return false;
+      // Keep clear of the brass ring & hanging cord right above the envelope
+      const hdy = pos.y - (a[1] + ENVELOPE_HOOK_Y);
+      if (dx * dx + hdy * hdy + dz * dz < 0.22 * 0.22) return false;
     }
     return true;
   };
 
-  // Baubles evenly stratified across 10 vertical tiers (Wine Crimson 0, Antique Gold 1, Frosted Pearl Silver 2)
+  // Helper: pick the closest real woody branch matching desired height & azimuth
+  const findBestSupportBranch = (
+    targetY: number,
+    targetAz: number,
+    minYPad = 0.42,
+  ): BranchCurve | null => {
+    let best: BranchCurve | null = null;
+    let bestScore = Infinity;
+    for (let i = 0; i < supportCurves.length; i += 1) {
+      const sc = supportCurves[i];
+      const dY = Math.abs(sc.avgY - targetY);
+      if (dY > minYPad) continue;
+      const dA = angleDiff(sc.az, targetAz);
+      const score = dY * 1.4 + dA * 0.9;
+      if (score < bestScore) {
+        bestScore = score;
+        best = sc.curve;
+      }
+    }
+    return best;
+  };
+
+  // Baubles physically hanging underneath real branches by delicate gold cords
   const baubleAnchors: OrnamentAnchor[] = [];
   const usedBaublePos: THREE.Vector3[] = [];
   const numBaubleTiers = 10;
   let attempt = 0;
-  while (baubleAnchors.length < quality.baubleCount && attempt < quality.baubleCount * 28) {
+  while (baubleAnchors.length < quality.baubleCount && attempt < quality.baubleCount * 36) {
     attempt += 1;
     const tierIndex = Math.floor((baubleAnchors.length / quality.baubleCount) * numBaubleTiers);
     const tierT = (tierIndex + 0.15 + rand() * 0.7) / numBaubleTiers;
-    const y = 0.92 + tierT * 4.78;
-    const angle = attempt * GOLDEN_ANGLE + (rand() - 0.5) * 0.36;
-    const outerR = sampleOuterEnvelope(y, angle);
-    const r = outerR * (0.9 + rand() * 0.12);
-    const p = new THREE.Vector3(Math.sin(angle) * r, y, Math.cos(angle) * r);
+    const targetY = 0.98 + tierT * 4.72;
+    const angle = attempt * GOLDEN_ANGLE + (rand() - 0.5) * 0.4;
+    const branch = findBestSupportBranch(targetY, angle, 0.58);
+    if (!branch) continue;
+
+    const u = 0.56 + rand() * 0.34;
+    evalPolyline(branch.points, u, tmpA, tmpDir);
+    const cRoll = baubleAnchors.length % 11;
+    const colorIndex = cRoll < 4 ? 0 : cRoll < 8 ? 1 : 2;
+    const heightScale = 1.0 - Math.max(0, (tmpA.y - 3.4) / 3.4) * 0.32;
+    const scale = (0.105 + rand() * 0.036) * heightScale;
+    const hangLen = 0.055 + rand() * 0.045;
+    const p = new THREE.Vector3(tmpA.x, tmpA.y - hangLen - scale, tmpA.z);
+    if (p.y < 0.36) continue;
 
     if (!isFarFromLetters(p, MIN_ORNAMENT_LETTER_DIST)) continue;
 
     let tooClose = false;
-    const minSpacing = 0.28 * (1.0 - tierT * 0.22);
+    const minSpacing = 0.27 * (1.0 - tierT * 0.2);
     for (let j = 0; j < usedBaublePos.length; j += 1) {
       if (p.distanceToSquared(usedBaublePos[j]) < minSpacing * minSpacing) {
         tooClose = true;
@@ -635,29 +749,37 @@ export function generateTreeStructure(quality: QualityConfig): TreeStructureData
     if (tooClose) continue;
 
     usedBaublePos.push(p);
-    const cRoll = baubleAnchors.length % 11;
-    const colorIndex = cRoll < 4 ? 0 : cRoll < 8 ? 1 : 2;
-    const heightScale = 1.0 - Math.max(0, (y - 3.4) / 3.4) * 0.34;
-    // Bold readable ornament scale (~38% larger than initial draft)
-    const scale = (0.108 + rand() * 0.038) * heightScale;
-
     baubleAnchors.push({
       position: [p.x, p.y, p.z],
-      rotation: [0, rand() * Math.PI * 2, (rand() - 0.5) * 0.1],
+      rotation: [0, rand() * Math.PI * 2, (rand() - 0.5) * 0.08],
       scale,
       colorIndex,
+      attachPoint: [tmpA.x, tmpA.y, tmpA.z],
     });
   }
 
-  // Candy canes (~14)
+  // Candy canes (~14) physically hooked directly over real outer branches
   const candyCaneAnchors: OrnamentAnchor[] = [];
+  const crookLocal = new THREE.Vector3(0.044, 0.098, 0);
+  const crookRot = new THREE.Euler();
+  const crookOffset = new THREE.Vector3();
   attempt = 0;
-  while (candyCaneAnchors.length < 14 && attempt < 400) {
+  while (candyCaneAnchors.length < 14 && attempt < 480) {
     attempt += 1;
-    const y = 1.15 + rand() * 3.45;
-    const angle = attempt * GOLDEN_ANGLE * 1.3 + rand() * 0.4;
-    const r = sampleOuterEnvelope(y, angle) * (0.94 + rand() * 0.09);
-    const p = new THREE.Vector3(Math.sin(angle) * r, y, Math.cos(angle) * r);
+    const targetY = 1.15 + rand() * 3.45;
+    const angle = attempt * GOLDEN_ANGLE * 1.3 + rand() * 0.45;
+    const branch = findBestSupportBranch(targetY, angle, 0.55);
+    if (!branch) continue;
+
+    const u = 0.64 + rand() * 0.28;
+    evalPolyline(branch.points, u, tmpA, tmpDir);
+    const scale = 0.86 + rand() * 0.26;
+    // Align hook arch perpendicular to branch direction so the twig threads straight through the hook
+    const caneYaw = Math.atan2(tmpDir.x, tmpDir.z) + Math.PI * 0.5;
+    const rotZ = (rand() - 0.5) * 0.12;
+    crookRot.set(0, caneYaw, rotZ);
+    crookOffset.copy(crookLocal).multiplyScalar(scale).applyEuler(crookRot);
+    const p = tmpA.clone().sub(crookOffset);
 
     if (!isFarFromLetters(p, MIN_ORNAMENT_LETTER_DIST)) continue;
     let collide = false;
@@ -665,7 +787,7 @@ export function generateTreeStructure(quality: QualityConfig): TreeStructureData
       const dx = p.x - prev.position[0];
       const dy = p.y - prev.position[1];
       const dz = p.z - prev.position[2];
-      if (dx * dx + dy * dy + dz * dz < 0.58 * 0.58) {
+      if (dx * dx + dy * dy + dz * dz < 0.56 * 0.56) {
         collide = true;
         break;
       }
@@ -674,21 +796,26 @@ export function generateTreeStructure(quality: QualityConfig): TreeStructureData
 
     candyCaneAnchors.push({
       position: [p.x, p.y, p.z],
-      rotation: [(rand() - 0.5) * 0.16, angle + (rand() - 0.5) * 0.5, (rand() - 0.5) * 0.22],
-      scale: 0.88 + rand() * 0.28,
+      rotation: [0, caneYaw, rotZ],
+      scale,
       colorIndex: 0,
     });
   }
 
-  // Velvet bows (~18)
+  // Velvet bows (~18) physically tied snugly onto real branch tips
   const bowAnchors: OrnamentAnchor[] = [];
   attempt = 0;
-  while (bowAnchors.length < 18 && attempt < 500) {
+  while (bowAnchors.length < 18 && attempt < 550) {
     attempt += 1;
-    const y = 1.05 + (bowAnchors.length / 18) * 4.05 + (rand() - 0.5) * 0.22;
+    const targetY = 1.05 + (bowAnchors.length / 18) * 4.05 + (rand() - 0.5) * 0.22;
     const angle = attempt * GOLDEN_ANGLE * 1.7 + rand() * 0.5;
-    const r = sampleOuterEnvelope(y, angle) * (0.96 + rand() * 0.08);
-    const p = new THREE.Vector3(Math.sin(angle) * r, y, Math.cos(angle) * r);
+    const branch = findBestSupportBranch(targetY, angle, 0.55);
+    if (!branch) continue;
+
+    const u = 0.78 + rand() * 0.17;
+    evalPolyline(branch.points, u, tmpA, tmpDir);
+    const p = new THREE.Vector3(tmpA.x, tmpA.y + 0.012, tmpA.z);
+    const outAz = Math.atan2(tmpA.x, tmpA.z);
 
     if (!isFarFromLetters(p, MIN_ORNAMENT_LETTER_DIST)) continue;
     let collide = false;
@@ -696,7 +823,7 @@ export function generateTreeStructure(quality: QualityConfig): TreeStructureData
       const dx = p.x - prev.position[0];
       const dy = p.y - prev.position[1];
       const dz = p.z - prev.position[2];
-      if (dx * dx + dy * dy + dz * dz < 0.52 * 0.52) {
+      if (dx * dx + dy * dy + dz * dz < 0.5 * 0.5) {
         collide = true;
         break;
       }
@@ -705,21 +832,27 @@ export function generateTreeStructure(quality: QualityConfig): TreeStructureData
 
     bowAnchors.push({
       position: [p.x, p.y, p.z],
-      rotation: [0.12 + (rand() - 0.5) * 0.12, angle, (rand() - 0.5) * 0.15],
-      scale: (0.86 + rand() * 0.34) * (1.0 - Math.max(0, (y - 3.8) / 4.2) * 0.25),
+      rotation: [0.12 + (rand() - 0.5) * 0.1, outAz, (rand() - 0.5) * 0.14],
+      scale: (0.86 + rand() * 0.34) * (1.0 - Math.max(0, (tmpA.y - 3.8) / 4.2) * 0.25),
       colorIndex: 0,
     });
   }
 
-  // Pinecones (~20 nestled slightly deeper inside the boughs)
+  // Pinecones (~20) physically hanging beneath mid-outer woody branches
   const pineconeAnchors: OrnamentAnchor[] = [];
   attempt = 0;
-  while (pineconeAnchors.length < 20 && attempt < 500) {
+  while (pineconeAnchors.length < 20 && attempt < 550) {
     attempt += 1;
-    const y = 0.96 + rand() * 3.95;
+    const targetY = 0.96 + rand() * 3.95;
     const angle = attempt * GOLDEN_ANGLE * 2.1 + rand() * 0.35;
-    const r = sampleOuterEnvelope(y, angle) * (0.68 + rand() * 0.17);
-    const p = new THREE.Vector3(Math.sin(angle) * r, y, Math.cos(angle) * r);
+    const branch = findBestSupportBranch(targetY, angle, 0.55);
+    if (!branch) continue;
+
+    const u = 0.46 + rand() * 0.34;
+    evalPolyline(branch.points, u, tmpA, tmpDir);
+    const scale = 0.85 + rand() * 0.32;
+    const p = new THREE.Vector3(tmpA.x, tmpA.y - 0.048 * scale, tmpA.z);
+    const outAz = Math.atan2(tmpA.x, tmpA.z);
 
     if (!isFarFromLetters(p, MIN_ORNAMENT_LETTER_DIST)) continue;
     let collide = false;
@@ -736,19 +869,19 @@ export function generateTreeStructure(quality: QualityConfig): TreeStructureData
 
     pineconeAnchors.push({
       position: [p.x, p.y, p.z],
-      rotation: [0.22 + (rand() - 0.5) * 0.2, angle + (rand() - 0.5) * 0.5, (rand() - 0.5) * 0.18],
-      scale: 0.85 + rand() * 0.32,
+      rotation: [0.16 + (rand() - 0.5) * 0.16, outAz + (rand() - 0.5) * 0.4, (rand() - 0.5) * 0.14],
+      scale,
       colorIndex: 0,
     });
   }
 
-  // 4 helical catenary fairy light garlands (3 outer/mid sweeping + 1 deep glowing core)
+  // 4 helical catenary fairy light garlands hugged snugly onto branches
   const fairyWireCurves: Array<Array<[number, number, number]>> = [];
   const curveConfigs = [
-    { startY: 0.82, endY: 5.75, turns: 5.2, phase: 0.1, radiusScale: 0.9, sagAmp: 0.13, steps: 56 },
-    { startY: 1.05, endY: 5.55, turns: 4.5, phase: 2.2, radiusScale: 0.85, sagAmp: 0.11, steps: 50 },
-    { startY: 0.92, endY: 5.3, turns: 3.9, phase: 4.3, radiusScale: 0.78, sagAmp: 0.09, steps: 46 },
-    { startY: 1.08, endY: 4.95, turns: 3.4, phase: 1.1, radiusScale: 0.54, sagAmp: 0.07, steps: 38 },
+    { startY: 0.82, endY: 5.75, turns: 5.2, phase: 0.1, radiusScale: 0.84, sagAmp: 0.11, steps: 54 },
+    { startY: 1.05, endY: 5.55, turns: 4.5, phase: 2.2, radiusScale: 0.77, sagAmp: 0.095, steps: 48 },
+    { startY: 0.92, endY: 5.3, turns: 3.9, phase: 4.3, radiusScale: 0.69, sagAmp: 0.08, steps: 44 },
+    { startY: 1.08, endY: 4.95, turns: 3.4, phase: 1.1, radiusScale: 0.48, sagAmp: 0.06, steps: 36 },
   ];
 
   for (const cfg of curveConfigs) {
@@ -757,11 +890,19 @@ export function generateTreeStructure(quality: QualityConfig): TreeStructureData
       const u = i / cfg.steps;
       const angle = cfg.phase + u * cfg.turns * Math.PI * 2;
       const baseY = cfg.startY + (cfg.endY - cfg.startY) * u;
-      // Catenary drape sag between bough tips
       const drapePhase = u * cfg.turns * 6.0 * Math.PI;
       const sag = Math.abs(Math.sin(drapePhase)) * cfg.sagAmp * (1.0 - u * 0.45);
-      const rJitter = 1.0 + Math.sin(u * cfg.turns * 4.0 * Math.PI + cfg.phase) * 0.05;
-      const r = sampleOuterEnvelope(baseY, angle) * cfg.radiusScale * rJitter;
+      const rJitter = 1.0 + Math.sin(u * cfg.turns * 4.0 * Math.PI + cfg.phase) * 0.04;
+      let r = sampleOuterEnvelope(baseY, angle) * cfg.radiusScale * rJitter;
+      // Gently hug nearby branch curve radius so garland sits firmly across spruce boughs
+      const nearBranch = findBestSupportBranch(baseY, angle, 0.45);
+      if (nearBranch) {
+        evalPolyline(nearBranch.points, 0.74, tmpA, tmpDir);
+        const branchR = Math.hypot(tmpA.x, tmpA.z);
+        if (branchR > 0.14) {
+          r = r * 0.52 + branchR * cfg.radiusScale * 1.08 * 0.48;
+        }
+      }
       pts.push([Math.sin(angle) * r, Math.max(0.45, baseY - sag), Math.cos(angle) * r]);
     }
     fairyWireCurves.push(pts);

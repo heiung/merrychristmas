@@ -25,11 +25,12 @@ function buildSlenderNeedleTuftGeometry(): THREE.BufferGeometry {
     uvs.push(ua[0], ua[1], ub[0], ub[1], uc[0], uc[1]);
   };
 
-  // Razor-sharp 3-needle slender V-tuft (6 triangles per instance => 96K * 3 = 288K visible needles!)
+  // Lush crisp 4-blade feathered spruce spray (8 triangles per instance => full snowy silhouette at half the instances)
   const blades: Array<{ yaw: number; pitch: number; len: number; width: number; zBase: number }> = [
-    { yaw: -0.44, pitch: 0.16, len: 0.145, width: 0.0115, zBase: 0.0 },
-    { yaw: 0.44, pitch: 0.14, len: 0.142, width: 0.0115, zBase: 0.006 },
-    { yaw: 0.02, pitch: 0.36, len: 0.152, width: 0.0105, zBase: 0.014 },
+    { yaw: -0.62, pitch: 0.14, len: 0.175, width: 0.0195, zBase: 0.0 },
+    { yaw: 0.62, pitch: 0.12, len: 0.17, width: 0.0195, zBase: 0.005 },
+    { yaw: -0.24, pitch: 0.34, len: 0.186, width: 0.0185, zBase: 0.012 },
+    { yaw: 0.25, pitch: 0.38, len: 0.168, width: 0.0205, zBase: 0.017 },
   ];
 
   const qRot = new THREE.Quaternion();
@@ -180,7 +181,7 @@ export function ProceduralTree({ data, enableShadows }: ProceduralTreeProps) {
       metalness: 0.02,
     });
     applyNormalSnowShader(mat, {
-      cacheKey: 'branch-stem-snow-v2',
+      cacheKey: 'branch-stem-snow-v3',
       threshold: 0.62,
       softness: 0.18,
       coverage: 0.75,
@@ -205,15 +206,15 @@ export function ProceduralTree({ data, enableShadows }: ProceduralTreeProps) {
       side: THREE.DoubleSide,
     });
     applyNormalSnowShader(mat, {
-      cacheKey: 'spruce-needle-snow-v2',
+      cacheKey: 'spruce-needle-snow-v3',
       threshold: 0.72,
       softness: 0.18,
       coverage: 0.88,
       heightBias: 0.14,
-      sparkleStrength: 0.26,
+      sparkleStrength: 0.16,
       minRadialFrac: 0.48,
       doubleSided: true,
-      sssStrength: 0.14,
+      sssStrength: 0.12,
     });
     return mat;
   }, [needleTextures]);

@@ -14,7 +14,6 @@ interface TreeDecorationsProps {
 }
 
 // Pre-allocated scratch objects outside useFrame
-const _scratchColor = new THREE.Color();
 const _warmLow = new THREE.Color('#ff8b24'); // ~2400K deep amber gold
 const _warmHigh = new THREE.Color('#ffd38a'); // ~2950K champagne warm white
 const _tmpMat = new THREE.Matrix4();
@@ -247,12 +246,21 @@ export function TreeDecorations({
   const goldMeshRef = useRef<THREE.InstancedMesh>(null);
   const silverMeshRef = useRef<THREE.InstancedMesh>(null);
   const capMeshRef = useRef<THREE.InstancedMesh>(null);
+  const baubleStringMeshRef = useRef<THREE.InstancedMesh>(null);
   const candyMeshRef = useRef<THREE.InstancedMesh>(null);
   const bowMeshRef = useRef<THREE.InstancedMesh>(null);
   const pineconeMeshRef = useRef<THREE.InstancedMesh>(null);
   const elapsedRef = useRef(0);
 
   const candyTex = useMemo(() => createCandyCaneTexture(), []);
+  const bulbUniforms = useMemo(
+    () => ({
+      uTime: { value: 0 },
+      uWarmLow: { value: _warmLow.clone() },
+      uWarmHigh: { value: _warmHigh.clone() },
+    }),
+    [],
+  );
 
   // Partition baubles by color index
   const { crimsonBaubles, goldBaubles, silverBaubles } = useMemo(() => {
@@ -286,17 +294,54 @@ export function TreeDecorations({
     [],
   );
 
-  // Crisp distinct HDR fairy bulbs + physical dark-brass socket collars
+  // Crisp distinct HDR fairy bulbs + physical dark-brass socket collars (100% GPU-driven twinkle)
   const bulbGeometry = useMemo(() => buildTeardropBulbGeometry(), []);
-  const socketGeometry = useMemo(() => new THREE.CylinderGeometry(0.011, 0.013, 0.018, 8), []);
-  const bulbMaterial = useMemo(
-    () =>
-      new THREE.MeshBasicMaterial({
-        color: '#ffffff',
-        toneMapped: false,
-      }),
-    [],
-  );
+  const socketGeometry = useMemo(() => new THREE.CylinderGeometry(0.011, 0.013, 0.018, 6), []);
+  const bulbMaterial = useMemo(() => {
+    const mat = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      toneMapped: false,
+    });
+    mat.customProgramCacheKey = () => 'gpu-fairy-bulb-twinkle-v1';
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = bulbUniforms.uTime;
+      shader.uniforms.uWarmLow = bulbUniforms.uWarmLow;
+      shader.uniforms.uWarmHigh = bulbUniforms.uWarmHigh;
+
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+attribute vec3 aTwinkle;
+uniform float uTime;
+uniform vec3 uWarmLow;
+uniform vec3 uWarmHigh;
+varying vec3 vBulbTwinkleCol;`,
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+float _twA = sin(uTime * aTwinkle.y + aTwinkle.x);
+float _twB = sin(uTime * aTwinkle.y * 0.43 + aTwinkle.x * 1.7);
+float _tw = 0.5 + 0.5 * (_twA * 0.68 + _twB * 0.32);
+float _hdr = 1.18 + pow(_tw, 1.8) * 1.14;
+vBulbTwinkleCol = mix(uWarmLow, uWarmHigh, aTwinkle.z) * _hdr;`,
+        );
+
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+varying vec3 vBulbTwinkleCol;`,
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+diffuseColor.rgb *= vBulbTwinkleCol;`,
+        );
+    };
+    return mat;
+  }, [bulbUniforms]);
   const socketMaterial = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
@@ -307,9 +352,10 @@ export function TreeDecorations({
     [],
   );
 
-  // Baubles (Wine Crimson, Antique Champagne Gold, Frosted Pearl Silver + shared crown cap)
-  const baubleGeometry = useMemo(() => new THREE.SphereGeometry(1, 26, 20), []);
+  // Baubles (Wine Crimson, Antique Champagne Gold, Frosted Pearl Silver + crown cap + hanging gold cord)
+  const baubleGeometry = useMemo(() => new THREE.SphereGeometry(1, 16, 12), []);
   const baubleCapGeometry = useMemo(() => buildBaubleCapGeometry(), []);
+  const baubleStringGeometry = useMemo(() => new THREE.CylinderGeometry(0.0024, 0.0024, 1, 5), []);
 
   const crimsonMaterial = useMemo(() => {
     const mat = new THREE.MeshPhysicalMaterial({
@@ -321,7 +367,7 @@ export function TreeDecorations({
       envMapIntensity: 2.45,
     });
     applyNormalSnowShader(mat, {
-      cacheKey: 'bauble-crimson-snow-v2',
+      cacheKey: 'bauble-crimson-snow-v3',
       threshold: 0.72,
       softness: 0.14,
       coverage: 0.78,
@@ -342,7 +388,7 @@ export function TreeDecorations({
       envMapIntensity: 2.55,
     });
     applyNormalSnowShader(mat, {
-      cacheKey: 'bauble-gold-snow-v2',
+      cacheKey: 'bauble-gold-snow-v3',
       threshold: 0.72,
       softness: 0.14,
       coverage: 0.78,
@@ -363,7 +409,7 @@ export function TreeDecorations({
       envMapIntensity: 2.35,
     });
     applyNormalSnowShader(mat, {
-      cacheKey: 'bauble-silver-snow-v2',
+      cacheKey: 'bauble-silver-snow-v3',
       threshold: 0.72,
       softness: 0.14,
       coverage: 0.78,
@@ -412,7 +458,7 @@ export function TreeDecorations({
       sheenColor: new THREE.Color('#d0465e'),
     });
     applyNormalSnowShader(mat, {
-      cacheKey: 'velvet-bow-snow-v1',
+      cacheKey: 'velvet-bow-snow-v3',
       threshold: 0.54,
       softness: 0.18,
       coverage: 0.84,
@@ -436,12 +482,13 @@ export function TreeDecorations({
     [],
   );
 
-  // Initialize fairy bulb matrices, brass socket collars & crisp HDR steady glow colors
+  // Initialize fairy bulb matrices, socket collars, and per-instance GPU twinkle attribute
   useLayoutEffect(() => {
     const mesh = bulbMeshRef.current;
     const sock = socketMeshRef.current;
     if (!mesh) return;
 
+    const twinkleArray = new Float32Array(data.fairyBulbs.length * 3);
     for (let i = 0; i < data.fairyBulbs.length; i += 1) {
       const b = data.fairyBulbs[i];
       _tmpPos.set(b.position[0], b.position[1], b.position[2]);
@@ -457,29 +504,32 @@ export function TreeDecorations({
         sock.setMatrixAt(i, _tmpMat);
       }
 
-      _scratchColor.lerpColors(_warmLow, _warmHigh, b.warmth);
-      const baseHdr = 1.72;
-      _scratchColor.multiplyScalar(baseHdr);
-      mesh.setColorAt(i, _scratchColor);
+      twinkleArray[i * 3] = b.phase;
+      twinkleArray[i * 3 + 1] = b.speed;
+      twinkleArray[i * 3 + 2] = b.warmth;
     }
+
+    bulbGeometry.setAttribute(
+      'aTwinkle',
+      new THREE.InstancedBufferAttribute(twinkleArray, 3),
+    );
     mesh.count = data.fairyBulbs.length;
     mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) {
-      mesh.instanceColor.needsUpdate = true;
-    }
     if (sock) {
       sock.count = data.fairyBulbs.length;
       sock.instanceMatrix.needsUpdate = true;
     }
-  }, [data.fairyBulbs]);
+  }, [data.fairyBulbs, bulbGeometry]);
 
-  // Populate baubles + crown caps
+  // Populate baubles + crown caps + delicate gold hanging cords up to exact branch attachment points
   useLayoutEffect(() => {
     if (crimsonMeshRef.current) populateOrnamentMatrices(crimsonMeshRef.current, crimsonBaubles);
     if (goldMeshRef.current) populateOrnamentMatrices(goldMeshRef.current, goldBaubles);
     if (silverMeshRef.current) populateOrnamentMatrices(silverMeshRef.current, silverBaubles);
 
     const capMesh = capMeshRef.current;
+    const stringMesh = baubleStringMeshRef.current;
+    const identityQuat = new THREE.Quaternion();
     if (capMesh) {
       for (let i = 0; i < data.baubleAnchors.length; i += 1) {
         const b = data.baubleAnchors[i];
@@ -489,9 +539,23 @@ export function TreeDecorations({
         _tmpScale.setScalar(b.scale * 0.65);
         _tmpMat.compose(_tmpPos, _tmpQuat, _tmpScale);
         capMesh.setMatrixAt(i, _tmpMat);
+
+        if (stringMesh) {
+          const topLoopY = b.position[1] + b.scale * 1.12;
+          const attachY = b.attachPoint ? b.attachPoint[1] : topLoopY + 0.08;
+          const cordLen = Math.max(0.02, attachY - topLoopY);
+          _tmpPos.set(b.position[0], topLoopY + cordLen * 0.5, b.position[2]);
+          _tmpScale.set(1, cordLen, 1);
+          _tmpMat.compose(_tmpPos, identityQuat, _tmpScale);
+          stringMesh.setMatrixAt(i, _tmpMat);
+        }
       }
       capMesh.count = data.baubleAnchors.length;
       capMesh.instanceMatrix.needsUpdate = true;
+      if (stringMesh) {
+        stringMesh.count = data.baubleAnchors.length;
+        stringMesh.instanceMatrix.needsUpdate = true;
+      }
     }
   }, [data.baubleAnchors, crimsonBaubles, goldBaubles, silverBaubles]);
 
@@ -503,27 +567,11 @@ export function TreeDecorations({
     }
   }, [data.candyCaneAnchors, data.bowAnchors, data.pineconeAnchors]);
 
-  // Asynchronous warm fairy twinkle (frozen gently when reducedMotion is true)
+  // Zero-allocation GPU fairy twinkle (single float uniform write per frame)
   useFrame((_state, delta) => {
     if (reducedMotion) return;
-    const mesh = bulbMeshRef.current;
-    if (!mesh || !mesh.instanceColor) return;
-
     elapsedRef.current += Math.min(delta, 0.05);
-    const t = elapsedRef.current;
-
-    for (let i = 0; i < data.fairyBulbs.length; i += 1) {
-      const b = data.fairyBulbs[i];
-      const waveA = Math.sin(t * b.speed + b.phase);
-      const waveB = Math.sin(t * b.speed * 0.43 + b.phase * 1.7);
-      const twinkle = 0.5 + 0.5 * (waveA * 0.68 + waveB * 0.32);
-      const hdrIntensity = 1.18 + Math.pow(twinkle, 1.8) * 1.14;
-
-      _scratchColor.lerpColors(_warmLow, _warmHigh, b.warmth);
-      _scratchColor.multiplyScalar(hdrIntensity);
-      mesh.setColorAt(i, _scratchColor);
-    }
-    mesh.instanceColor.needsUpdate = true;
+    bulbUniforms.uTime.value = elapsedRef.current;
   });
 
   // Clean GPU resource disposal on unmount
@@ -537,6 +585,7 @@ export function TreeDecorations({
       socketMaterial.dispose();
       baubleGeometry.dispose();
       baubleCapGeometry.dispose();
+      baubleStringGeometry.dispose();
       crimsonMaterial.dispose();
       goldMaterial.dispose();
       silverMaterial.dispose();
@@ -558,6 +607,7 @@ export function TreeDecorations({
     socketMaterial,
     baubleGeometry,
     baubleCapGeometry,
+    baubleStringGeometry,
     crimsonMaterial,
     goldMaterial,
     silverMaterial,
@@ -573,15 +623,11 @@ export function TreeDecorations({
 
   return (
     <group name="tree-decorations">
-      {/* Warm golden lights radiating from fairy strands across outer/mid needles */}
-      <pointLight position={[1.15, 1.85, 1.35]} color="#ffad4a" intensity={4.2} distance={4.8} decay={2} />
-      <pointLight position={[-1.05, 2.75, 1.15]} color="#ffb257" intensity={3.8} distance={4.6} decay={2} />
-      <pointLight position={[0.15, 4.35, 0.72]} color="#ffbe6e" intensity={3.4} distance={4.4} decay={2} />
+      {/* Soft warm golden light pair positioned comfortably outside foliage to prevent hotspot glare */}
       {tier !== 'low' && (
         <>
-          <pointLight position={[-1.1, 1.65, -1.15]} color="#ffad4a" intensity={3.6} distance={4.6} decay={2} />
-          <pointLight position={[1.05, 3.05, -0.95]} color="#ffb257" intensity={3.4} distance={4.5} decay={2} />
-          <pointLight position={[0.0, 5.25, -0.15]} color="#ffc175" intensity={3.2} distance={4.2} decay={2} />
+          <pointLight position={[1.75, 2.35, 2.15]} color="#ffb457" intensity={2.8} distance={6.8} decay={2} />
+          <pointLight position={[-1.45, 3.65, -1.65]} color="#ffbe6e" intensity={2.6} distance={6.8} decay={2} />
         </>
       )}
 
@@ -631,10 +677,15 @@ export function TreeDecorations({
         />
       )}
 
-      {/* Gold crown caps & hanging rings */}
+      {/* Gold crown caps & hanging rings + delicate gold hanging cords up to branches */}
       <instancedMesh
         ref={capMeshRef}
         args={[baubleCapGeometry, capMaterial, data.baubleAnchors.length]}
+        frustumCulled={false}
+      />
+      <instancedMesh
+        ref={baubleStringMeshRef}
+        args={[baubleStringGeometry, capMaterial, data.baubleAnchors.length]}
         frustumCulled={false}
       />
 

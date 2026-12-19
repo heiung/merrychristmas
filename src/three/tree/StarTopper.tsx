@@ -128,7 +128,7 @@ export function StarTopper({ height, reducedMotion }: StarTopperProps) {
       emissiveIntensity: 0.34,
     });
     applyNormalSnowShader(mat, {
-      cacheKey: 'star-frame-snow-v1',
+      cacheKey: 'star-frame-snow-v3',
       threshold: 0.64,
       softness: 0.18,
       coverage: 0.66,

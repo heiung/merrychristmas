@@ -29,7 +29,7 @@ const ENV_H = 0.3;
 const HALF_W = ENV_W * 0.5;
 const HALF_H = ENV_H * 0.5;
 const HOOK_Y = 0.245;
-const HANG_LEN = HOOK_Y - HALF_H + 0.006;
+const HANG_LEN = HOOK_Y - HALF_H - 0.009;
 const OPEN_DURATION_SEC = 0.92;
 const CLOSE_DURATION_SEC = 0.45;
 const TAP_MAX_PX = 6;
@@ -376,7 +376,7 @@ export function Envelope3D({
         HANG_LEN,
         6,
       ),
-      hookRing: new THREE.TorusGeometry(0.012, 0.0028, 8, 18),
+      hookRing: new THREE.TorusGeometry(0.015, 0.003, 8, 18),
       auraRing: new THREE.RingGeometry(0.268, 0.278, 64),
       moteGeo: new THREE.OctahedronGeometry(0.01, 0),
       hitBox: new THREE.BoxGeometry(ENV_W + 0.08, ENV_H + 0.08, 0.11),
@@ -713,7 +713,7 @@ export function Envelope3D({
 
     // 4. Envelope body hover lift, scale, subtle emissive warmth & camera-facing open twist
     if (envelopeBodyRef.current) {
-      envelopeBodyRef.current.position.y = -HOOK_Y + h * 0.055;
+      envelopeBodyRef.current.position.y = -HOOK_Y + h * 0.032;
       const scaleTarget = 1 + (isHovered ? 0.09 : isOpening ? 0.11 : 0) * h;
       envelopeBodyRef.current.scale.setScalar(scaleTarget);
 
@@ -890,15 +890,15 @@ export function Envelope3D({
       position={anchor.position}
       rotation={[0, anchorYaw, 0]}
     >
-      {/* Pendulum group pivots right at the pine bough brass hook ring */}
+      {/* Pendulum group pivots right at the real woody pine twig passing through hookRing center */}
       <group ref={pendulumRef} position={[0, HOOK_Y, 0]}>
-        <mesh geometry={geometries.hookRing} material={materials.brassMat} position={[0, 0.006, 0]} />
+        <mesh geometry={geometries.hookRing} material={materials.brassMat} position={[0, 0, 0]} />
 
-        {/* Slim vertical hanging cord from branch hook straight down to top edge */}
+        {/* Slim vertical hanging cord from bottom of brass ring straight down to top edge */}
         <mesh
           geometry={geometries.hangingCord}
           material={materials.ribbonMat}
-          position={[0, -HANG_LEN * 0.5, 0]}
+          position={[0, -0.012 - HANG_LEN * 0.5, 0]}
         />
 
         {/* Envelope body group */}

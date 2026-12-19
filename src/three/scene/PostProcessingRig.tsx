@@ -29,8 +29,8 @@ export function PostProcessingRig({ quality }: PostProcessingRigProps) {
     };
   }, [gl]);
 
-  // Tack-sharp pipeline: ZERO DepthOfField, ZERO film grain, crisp MSAA, tight Bloom on HDR lights/star only
-  const msaa = quality.tier === 'low' ? 2 : 4;
+  // Tack-sharp pipeline: ZERO DepthOfField, ZERO film grain, tier-scaled MSAA, lean Bloom on HDR lights/star only
+  const msaa = quality.multisampling;
 
   return (
     <EffectComposer
@@ -39,6 +39,7 @@ export function PostProcessingRig({ quality }: PostProcessingRigProps) {
     >
       <Bloom
         mipmapBlur
+        levels={5}
         luminanceThreshold={0.92}
         luminanceSmoothing={0.18}
         intensity={0.34}

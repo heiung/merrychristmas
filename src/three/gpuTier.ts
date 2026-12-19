@@ -3,45 +3,45 @@ import type { QualityConfig, QualityTier } from '../types/scene';
 const QUALITY_BUDGETS: Record<QualityTier, QualityConfig> = {
   high: {
     tier: 'high',
-    dpr: [1, 2],
-    needleCount: 96000,
-    snowCapCount: 1350,
-    snowFlakes: 1800,
-    baubleCount: 84,
-    fairyBulbs: 300,
-    shadowMapSize: 2048,
-    enableShadows: true,
-    enableDOF: false,
-    enableGrain: false,
-    multisampling: 4,
-  },
-  medium: {
-    tier: 'medium',
-    dpr: [1, 2],
-    needleCount: 64000,
-    snowCapCount: 920,
-    snowFlakes: 1000,
-    baubleCount: 64,
-    fairyBulbs: 220,
+    dpr: [1, 1.5],
+    needleCount: 48000,
+    snowCapCount: 960,
+    snowFlakes: 1100,
+    baubleCount: 68,
+    fairyBulbs: 240,
     shadowMapSize: 1024,
     enableShadows: true,
     enableDOF: false,
     enableGrain: false,
-    multisampling: 4,
+    multisampling: 2,
+  },
+  medium: {
+    tier: 'medium',
+    dpr: [1, 1.25],
+    needleCount: 32000,
+    snowCapCount: 680,
+    snowFlakes: 650,
+    baubleCount: 54,
+    fairyBulbs: 180,
+    shadowMapSize: 1024,
+    enableShadows: true,
+    enableDOF: false,
+    enableGrain: false,
+    multisampling: 0,
   },
   low: {
     tier: 'low',
-    dpr: [1, 1.5],
-    needleCount: 38000,
-    snowCapCount: 580,
-    snowFlakes: 450,
-    baubleCount: 48,
-    fairyBulbs: 150,
+    dpr: [1, 1],
+    needleCount: 20000,
+    snowCapCount: 420,
+    snowFlakes: 320,
+    baubleCount: 40,
+    fairyBulbs: 120,
     shadowMapSize: 512,
     enableShadows: false,
     enableDOF: false,
     enableGrain: false,
-    multisampling: 2,
+    multisampling: 0,
   },
 };
 
@@ -141,11 +141,15 @@ export function probeWebGLAndQuality(): { supported: boolean; quality: QualityCo
     return { supported: true, quality: { ...QUALITY_BUDGETS.medium } };
   }
 
-  const lowIntegratedRegex = /intel\(r\)\s*(hd|uhd)\s*graphics\s*(3000|4000|4400|4600|500|510|515|520|530|600|610|615|620)\b/i;
+  const isDiscreteGpu = /\b(arc|rx\s*\d|rtx|gtx|radeon\s*pro|geforce|quadro|apple\s*m[1-9]\s*(pro|max|ultra))\b/i.test(
+    renderer,
+  );
+  const integratedLaptopRegex =
+    /intel|iris|uhd\s*graphics|hd\s*graphics|radeon\(tm\)\s*graphics|vega\s*[0-9]|mali|adreno|powervr/i;
   if (
     (deviceMemory !== undefined && deviceMemory <= 4) ||
     cores <= 4 ||
-    lowIntegratedRegex.test(renderer)
+    (!isDiscreteGpu && integratedLaptopRegex.test(renderer))
   ) {
     return { supported: true, quality: { ...QUALITY_BUDGETS.medium } };
   }

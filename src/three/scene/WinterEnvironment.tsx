@@ -258,7 +258,7 @@ export function WinterEnvironment({ enableShadows, shadowMapSize, tier }: Winter
   const skyUniforms = useMemo(() => ({ uTime: { value: 0 } }), []);
   const skyTimeRef = useRef(0);
 
-  const groundSegments = tier === 'low' ? 80 : 128;
+  const groundSegments = tier === 'low' ? 64 : 96;
   const snowTextures = useMemo(() => createSnowGroundTextures(), []);
   const groundGeometry = useMemo(() => buildSnowGroundGeometry(groundSegments), [groundSegments]);
   const groundGlowGeometry = useMemo(() => buildGroundGlowGeometry(), []);

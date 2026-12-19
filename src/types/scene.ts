@@ -29,6 +29,7 @@ export interface OrnamentAnchor {
   rotation: [number, number, number];
   scale: number;
   colorIndex: number;
+  attachPoint?: [number, number, number];
 }
 
 export interface FairyBulbAnchor {

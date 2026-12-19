@@ -132,17 +132,19 @@ export default function ChristmasScene({
     [quality.enableShadows, onContextLost],
   );
 
-  const bokehCount = quality.tier === 'high' ? 42 : quality.tier === 'medium' ? 28 : 18;
+  const bokehCount = quality.tier === 'high' ? 28 : quality.tier === 'medium' ? 18 : 10;
+  // Drop GPU usage to 0% idle while any modal or tab panel covers the scene
+  const shouldPauseLoop = isModalOpen && !openingSlug && !flyingLetter;
 
   return (
     <Canvas
       shadows="percentage"
       dpr={quality.dpr}
-      frameloop={isTabHidden ? 'never' : 'always'}
+      frameloop={isTabHidden ? 'never' : shouldPauseLoop ? 'demand' : 'always'}
       camera={{ fov: 40, near: 0.1, far: 100, position: [0, 3.65, 14.0] }}
       gl={{
-        antialias: true,
-        powerPreference: 'high-performance',
+        antialias: quality.multisampling === 0,
+        powerPreference: 'default',
         alpha: false,
         stencil: false,
         depth: true,
