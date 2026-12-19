@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import {
   Feather,
   Pause,
@@ -9,6 +10,11 @@ import {
 } from 'lucide-react';
 import type { LetterRecord } from '../../shared/letterValidation';
 import { LETTER_TEMPLATES } from '../data/templates';
+import {
+  createLiquidPointerHandlers,
+  LiquidGlassTabBar,
+  type LiquidGlassTabItem,
+} from './LiquidGlass';
 
 export type ActiveTab = 'tree' | 'letters' | 'templates' | 'guide';
 
@@ -50,6 +56,23 @@ export function WolloNavbar({
   onOpenComposer,
 }: WolloNavbarProps) {
   const formattedCount = letterCount > 99 ? '99+' : String(letterCount);
+  const liquidHandlers = useMemo(() => createLiquidPointerHandlers<HTMLButtonElement>(), []);
+
+  const desktopTabs = useMemo<LiquidGlassTabItem[]>(
+    () =>
+      DESKTOP_TABS.map((t) =>
+        t.id === 'letters' ? { ...t, badge: formattedCount } : t,
+      ),
+    [formattedCount],
+  );
+
+  const mobileTabs = useMemo<LiquidGlassTabItem[]>(
+    () =>
+      MOBILE_TABS.map((t) =>
+        t.id === 'letters' ? { ...t, badge: formattedCount } : t,
+      ),
+    [formattedCount],
+  );
 
   return (
     <>
@@ -190,45 +213,18 @@ export function WolloNavbar({
             </svg>
           </button>
 
-          {/* Center Transparent / Borderless Glass 4-Tab Bar (Desktop & Tablet >= 768px) */}
-          <nav
-            role="tablist"
-            aria-label="Điều hướng chính"
-            className="pointer-events-auto hidden items-center gap-1 rounded-full border border-white/14 bg-[#071226]/22 p-1 backdrop-blur-md shadow-[0_8px_28px_rgba(4,10,24,0.2)] md:inline-flex lg:justify-self-center"
-          >
-            {DESKTOP_TABS.map((tab) => {
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => onChangeTab(tab.id)}
-                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-2.5 text-[0.82rem] font-medium whitespace-nowrap transition-[background-color,border-color,color,transform] duration-150 cursor-pointer active:scale-[0.97] motion-reduce:active:scale-100 lg:px-4 lg:text-[0.85rem] ${
-                    isActive
-                      ? 'border-white/28 bg-white/16 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]'
-                      : 'border-transparent bg-transparent text-white/80 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white'
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  {tab.id === 'letters' && (
-                    <span
-                      className={`tabular-nums rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none ${
-                        isActive
-                          ? 'bg-white/20 text-white'
-                          : 'bg-white/12 text-white/90'
-                      }`}
-                    >
-                      {formattedCount}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
+          {/* Center Liquid Glass Draggable 4-Tab Bar (Desktop & Tablet >= 768px) */}
+          <LiquidGlassTabBar
+            variant="desktop"
+            tabs={desktopTabs}
+            activeTab={activeTab}
+            onChangeTab={onChangeTab}
+            reducedMotion={reducedMotion}
+            ariaLabel="Điều hướng chính"
+            className="pointer-events-auto lg:justify-self-center"
+          />
 
-          {/* Right Transparent Glass Utility Controls + Frosted Capsule CTA */}
+          {/* Right Liquid Glass Utility Controls + Luminous Capsule CTA */}
           <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 sm:gap-2 lg:justify-self-end">
             {/* Auto-Rotate Toggle */}
             <button
@@ -250,14 +246,15 @@ export function WolloNavbar({
                     ? 'Tạm dừng tự xoay'
                     : 'Tự xoay cây'
               }
-              className={`btn-sky-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${
+              {...liquidHandlers}
+              className={`lg-icon-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${
                 reducedMotion ? 'cursor-not-allowed opacity-45' : 'cursor-pointer'
               }`}
             >
               {autoRotateEnabled && !reducedMotion ? (
-                <Pause className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+                <Pause className="relative z-[2] h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
               ) : (
-                <Play className="h-[18px] w-[18px] translate-x-[1px]" strokeWidth={1.75} aria-hidden="true" />
+                <Play className="relative z-[2] h-[18px] w-[18px] translate-x-[1px]" strokeWidth={1.75} aria-hidden="true" />
               )}
             </button>
 
@@ -268,71 +265,44 @@ export function WolloNavbar({
               aria-pressed={audioEnabled}
               aria-label={audioEnabled ? 'Tắt âm thanh Giáng sinh' : 'Bật âm thanh Giáng sinh'}
               title={audioEnabled ? 'Tắt âm thanh' : 'Bật âm thanh'}
-              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-[transform,background-color,border-color,color,box-shadow] duration-150 cursor-pointer active:scale-[0.95] motion-reduce:active:scale-100 ${
-                audioEnabled
-                  ? 'border border-[#FFE099]/55 bg-[#FFE099]/18 text-[#FFE4A3] backdrop-blur-md shadow-[0_0_18px_rgba(255,214,120,0.22)]'
-                  : 'btn-sky-icon'
+              {...liquidHandlers}
+              className={`lg-icon-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-full cursor-pointer ${
+                audioEnabled ? 'lg-icon-btn-warm' : ''
               }`}
             >
               {audioEnabled ? (
-                <Volume2 className="h-[18px] w-[18px]" strokeWidth={1.85} aria-hidden="true" />
+                <Volume2 className="relative z-[2] h-[18px] w-[18px]" strokeWidth={1.85} aria-hidden="true" />
               ) : (
-                <VolumeX className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+                <VolumeX className="relative z-[2] h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
               )}
             </button>
 
-            {/* Transparent Frosted Glass Composer CTA */}
+            {/* Liquid Glass Composer CTA */}
             <button
               type="button"
               onClick={onOpenComposer}
-              className="btn-glass-cta inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 px-3 text-[0.82rem] font-medium whitespace-nowrap cursor-pointer sm:px-5 sm:text-[0.84rem]"
+              {...liquidHandlers}
+              className="lg-cta-pill inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 px-3 text-[0.82rem] font-medium whitespace-nowrap cursor-pointer sm:px-5 sm:text-[0.84rem]"
             >
-              <Feather className="h-4 w-4 shrink-0 text-[#FFE184]" strokeWidth={1.8} aria-hidden="true" />
-              <span className="sm:hidden">Viết thư</span>
-              <span className="hidden sm:inline">Viết thư ngay</span>
+              <Feather className="relative z-[2] h-4 w-4 shrink-0 text-[#FFE184] drop-shadow-[0_0_8px_rgba(255,225,132,0.55)]" strokeWidth={1.85} aria-hidden="true" />
+              <span className="relative z-[2] sm:hidden">Viết thư</span>
+              <span className="relative z-[2] hidden sm:inline">Viết thư ngay</span>
             </button>
           </div>
         </div>
       </header>
 
-      {/* Mobile Floating Bottom Transparent Glass 4-Tab Bar (< 768px) */}
+      {/* Mobile Floating Bottom Liquid Glass Draggable 4-Tab Bar (< 768px) */}
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[max(0.85rem,env(safe-area-inset-bottom,0px))] md:hidden">
-        <nav
-          role="tablist"
-          aria-label="Chuyển mục hiển thị"
-          className="pointer-events-auto grid w-full max-w-[384px] grid-cols-4 gap-1 rounded-full border border-white/20 bg-[#071226]/46 p-1.5 backdrop-blur-xl shadow-[0_12px_36px_rgba(4,10,24,0.34)]"
-        >
-          {MOBILE_TABS.map((tab) => {
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => onChangeTab(tab.id)}
-                className={`inline-flex min-h-[44px] items-center justify-center gap-1 rounded-full border px-1 text-[0.74rem] font-medium whitespace-nowrap transition-[background-color,border-color,color,transform] duration-150 cursor-pointer active:scale-[0.96] motion-reduce:active:scale-100 ${
-                  isActive
-                    ? 'border-white/30 bg-white/20 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
-                    : 'border-transparent bg-transparent text-white/82'
-                }`}
-              >
-                <span>{tab.label}</span>
-                {tab.id === 'letters' && (
-                  <span
-                    className={`tabular-nums rounded-full px-1 py-[1px] text-[10px] font-semibold leading-none ${
-                      isActive
-                        ? 'bg-white/22 text-white'
-                        : 'bg-white/14 text-white/90'
-                    }`}
-                  >
-                    {formattedCount}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
+        <LiquidGlassTabBar
+          variant="mobile"
+          tabs={mobileTabs}
+          activeTab={activeTab}
+          onChangeTab={onChangeTab}
+          reducedMotion={reducedMotion}
+          ariaLabel="Chuyển mục hiển thị"
+          className="pointer-events-auto"
+        />
       </div>
     </>
   );
@@ -437,19 +407,19 @@ export function HudOverlay({
         </div>
       )}
 
-      {/* Hovered Envelope Preview Pill */}
+      {/* Hovered Envelope Preview Pill (Liquid Glass) */}
       {!recipientLetter && hoveredLetter && hoveredTemplate && (
         <div
           aria-hidden="true"
-          className="pointer-events-none flex max-w-[90vw] items-center gap-2 rounded-full border border-white/80 bg-white/95 px-4 py-1.5 text-[0.84rem] text-[#0B0C0E] shadow-[0_10px_28px_rgba(5,9,20,0.26)] backdrop-blur-md"
+          className="lg-floating-chip pointer-events-none flex max-w-[90vw] items-center gap-2 px-4 py-1.5 text-[0.84rem] text-white"
         >
           <span
-            className="h-2.5 w-2.5 shrink-0 rounded-full border border-black/15"
+            className="relative z-[2] h-2.5 w-2.5 shrink-0 rounded-full border border-white/55 shadow-[0_0_8px_rgba(255,255,255,0.28)]"
             style={{ backgroundColor: hoveredTemplate.waxColor }}
           />
-          <span className="font-semibold truncate">{`Gửi ${hoveredLetter.recipient}`}</span>
-          <span className="shrink-0 text-[#9AA1B0]">·</span>
-          <span className="truncate text-[#525660]">{`từ ${hoveredLetter.sender}`}</span>
+          <span className="relative z-[2] font-semibold truncate">{`Gửi ${hoveredLetter.recipient}`}</span>
+          <span className="relative z-[2] shrink-0 text-white/55">·</span>
+          <span className="relative z-[2] truncate text-white/82">{`từ ${hoveredLetter.sender}`}</span>
         </div>
       )}
     </div>

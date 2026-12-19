@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Check, Feather, Link2, X } from 'lucide-react';
 import type { LetterRecord } from '../../shared/letterValidation';
 import { ensureLetterFontsLoaded } from '../lib/fontLoader';
 import { buildShareUrl } from '../lib/lettersApi';
 import { LetterStationeryCard } from './LetterStationeryCard';
+import { createLiquidPointerHandlers } from './LiquidGlass';
 
 export interface LetterReaderModalProps {
   letter: LetterRecord | null;
@@ -57,6 +58,8 @@ export function LetterReaderModal({ letter, onClose, onReply }: LetterReaderModa
     letter ? 'open' : 'closed',
   );
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
+  const btnLiquidHandlers = useMemo(() => createLiquidPointerHandlers<HTMLButtonElement>(), []);
+  const dockLiquidHandlers = useMemo(() => createLiquidPointerHandlers<HTMLDivElement>(), []);
 
   useEffect(() => {
     if (exitTimerRef.current !== null) {
@@ -204,15 +207,16 @@ export function LetterReaderModal({ letter, onClose, onReply }: LetterReaderModa
           {`Thư gửi ${displayedLetter.recipient} từ ${displayedLetter.sender}`}
         </h2>
 
-        {/* Detached Top-Right Circular Close Button */}
+        {/* Detached Top-Right Circular Liquid Glass Close Button */}
         <button
           ref={closeBtnRef}
           type="button"
           onClick={onClose}
           aria-label="Đóng lá thư"
-          className="btn-sky-icon pointer-events-auto absolute top-[max(1rem,env(safe-area-inset-top,0px))] right-[max(1rem,env(safe-area-inset-right,0px))] z-10 flex h-11 w-11 items-center justify-center rounded-full cursor-pointer"
+          {...btnLiquidHandlers}
+          className="lg-icon-btn pointer-events-auto absolute top-[max(1rem,env(safe-area-inset-top,0px))] right-[max(1rem,env(safe-area-inset-right,0px))] z-10 flex h-11 w-11 items-center justify-center rounded-full cursor-pointer"
         >
-          <X className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
+          <X className="relative z-[2] h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
         </button>
 
         {/* Frameless Physical Letter Card floating directly over the 3D tree */}
@@ -220,21 +224,24 @@ export function LetterReaderModal({ letter, onClose, onReply }: LetterReaderModa
           <LetterStationeryCard letter={displayedLetter} />
         </div>
 
-        {/* Detached Minimal Floating Action Pill Dock */}
-        <div className="pointer-events-auto mt-4 sm:mt-5 inline-flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-white/18 bg-[#0B1222]/62 p-1.5 backdrop-blur-xl shadow-[0_14px_40px_rgba(0,0,0,0.48)]">
+        {/* Detached Minimal Floating Liquid Glass Action Pill Dock */}
+        <div
+          {...dockLiquidHandlers}
+          className="lg-shell pointer-events-auto mt-4 sm:mt-5 inline-flex flex-wrap items-center justify-center gap-1.5 rounded-full p-1.5"
+        >
           <button
             type="button"
             onClick={handleCopyLink}
-            className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full px-4 text-[0.84rem] font-medium text-white/92 whitespace-nowrap transition-[background-color,color,transform] duration-150 cursor-pointer active:scale-[0.97] motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/12"
+            className="lg-inner-dock-btn inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full px-4 text-[0.84rem] font-medium text-white/92 whitespace-nowrap cursor-pointer"
           >
             {copyStatus === 'copied' ? (
               <>
-                <Check className="h-4 w-4 text-emerald-400" strokeWidth={2.2} aria-hidden="true" />
-                <span className="text-emerald-300">Đã sao chép</span>
+                <Check className="h-4 w-4 text-emerald-300" strokeWidth={2.2} aria-hidden="true" />
+                <span className="text-emerald-200">Đã sao chép</span>
               </>
             ) : (
               <>
-                <Link2 className="h-4 w-4 text-white/80" strokeWidth={1.75} aria-hidden="true" />
+                <Link2 className="h-4 w-4 text-white/82" strokeWidth={1.75} aria-hidden="true" />
                 <span>Sao chép liên kết</span>
               </>
             )}
@@ -243,11 +250,11 @@ export function LetterReaderModal({ letter, onClose, onReply }: LetterReaderModa
           <button
             type="button"
             onClick={() => onReply(displayedLetter.sender)}
-            style={{ borderRadius: '9999px' }}
-            className="btn-wollo-violet inline-flex min-h-[42px] items-center justify-center gap-2 px-[18px] text-[0.84rem] font-medium whitespace-nowrap cursor-pointer"
+            {...btnLiquidHandlers}
+            className="lg-violet-pill inline-flex min-h-[42px] items-center justify-center gap-2 px-[18px] text-[0.84rem] font-medium whitespace-nowrap cursor-pointer"
           >
-            <Feather className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-            <span>Viết thư hồi đáp</span>
+            <Feather className="relative z-[2] h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            <span className="relative z-[2]">Viết thư hồi đáp</span>
           </button>
         </div>
 

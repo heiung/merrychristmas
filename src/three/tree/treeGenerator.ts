@@ -33,6 +33,7 @@ interface BranchCurve {
   length: number;
   isPrimary: boolean;
   isLeader: boolean;
+  isLetterTwig?: boolean;
   radiusStart: number;
   radiusEnd: number;
 }
@@ -322,12 +323,12 @@ export function generateTreeStructure(quality: QualityConfig): TreeStructureData
   }
 
   // Crown leader shoots so the star topper sits snugly on lush upward evergreen needles
-  const leaderShoots = 14;
+  const leaderShoots = 18;
   for (let i = 0; i < leaderShoots; i += 1) {
-    const lt = i / leaderShoots;
-    const ly = 6.08 + lt * 0.52;
+    const lt = i / (leaderShoots - 1);
+    const ly = 5.92 + lt * 0.64;
     const az = i * GOLDEN_ANGLE + (rand() - 0.5) * 0.35;
-    const reach = (0.28 - lt * 0.16) * (0.85 + rand() * 0.25);
+    const reach = (0.34 - lt * 0.2) * (0.88 + rand() * 0.24);
     const sx = Math.sin(az);
     const sz = Math.cos(az);
     const pts = [
@@ -428,9 +429,9 @@ export function generateTreeStructure(quality: QualityConfig): TreeStructureData
     const midPt = originPt.clone().lerp(hookPoint, 0.58);
     midPt.y += 0.04;
     const tipPt = new THREE.Vector3(
-      bx + sinA * 0.095,
+      bx + sinA * 0.065,
       by - 0.012,
-      bz + cosA * 0.095,
+      bz + cosA * 0.065,
     );
 
     const supportBranch: BranchCurve = {
@@ -439,8 +440,9 @@ export function generateTreeStructure(quality: QualityConfig): TreeStructureData
       length: originPt.distanceTo(tipPt),
       isPrimary: false,
       isLeader: false,
-      radiusStart: 0.017,
-      radiusEnd: 0.006,
+      isLetterTwig: true,
+      radiusStart: 0.013,
+      radiusEnd: 0.005,
     };
     branchCurves.push(supportBranch);
     addCurveStems(supportBranch, false);
@@ -466,15 +468,18 @@ export function generateTreeStructure(quality: QualityConfig): TreeStructureData
       };
     });
 
-  // Weighted foliage distribution across every branch curve (including new letter hanging twigs)
-  const totalWeight = branchCurves.reduce((acc, c) => {
-    const w = c.isLeader
-      ? c.length * 2.2
-      : c.isPrimary
-        ? c.length * (1.25 - c.tierT * 0.15)
-        : c.length * 1.45;
-    return acc + w;
-  }, 0);
+  // Unified weighted foliage allocator — guarantees sum(branchQuotas) <= 94% of needleCount
+  // across ALL quality tiers (low 20K / medium 32K / high 48K) so the upper spire, crown leaders,
+  // and every letter hanging twig always receive full proportional foliage.
+  const getCurveWeight = (c: BranchCurve): number => {
+    if (c.isLeader) return Math.max(0.18, c.length) * 5.2;
+    if (c.isLetterTwig) return Math.max(0.25, c.length) * 3.0;
+    const upperBoost = 1.0 + Math.pow(c.tierT, 1.35) * 1.15;
+    return c.isPrimary ? c.length * 1.25 * upperBoost : c.length * 1.45 * upperBoost;
+  };
+
+  const curveWeights = branchCurves.map(getCurveWeight);
+  const totalWeight = curveWeights.reduce((acc, w) => acc + w, 0);
 
   const needleCount = quality.needleCount;
   const needleMatrices = new Float32Array(needleCount * 16);
@@ -491,14 +496,71 @@ export function generateTreeStructure(quality: QualityConfig): TreeStructureData
   const originVec = new THREE.Vector3(0, 0, 0);
 
   let placed = 0;
-  const branchQuotas = branchCurves.map((c) => {
-    const w = c.isLeader
-      ? c.length * 2.5
-      : c.isPrimary
-        ? c.length * (1.1 - c.tierT * 0.12)
-        : c.length * 1.55;
-    return Math.max(8, Math.floor((w / totalWeight) * (needleCount * 0.94)));
-  });
+  const branchBudget = Math.floor(needleCount * 0.94);
+  const minQuotas = branchCurves.map((c) =>
+    c.isLeader ? 10 : c.isLetterTwig ? 12 : c.isPrimary ? 4 : 1,
+  );
+  const rawQuotas = curveWeights.map((w) => (w / totalWeight) * branchBudget);
+  const branchQuotas = rawQuotas.map((rq, i) => Math.max(minQuotas[i], Math.floor(rq)));
+
+  // Enforce strict cap so bottom whorls can never starve upper whorls, leaders, or letter twigs
+  let quotaSum = branchQuotas.reduce((acc, q) => acc + q, 0);
+  if (quotaSum > branchBudget) {
+    let protectedSum = 0;
+    let movableSum = 0;
+    for (let i = 0; i < branchCurves.length; i += 1) {
+      const c = branchCurves[i];
+      if (c.isLeader || c.isLetterTwig) {
+        protectedSum += branchQuotas[i];
+      } else {
+        movableSum += branchQuotas[i];
+      }
+    }
+
+    const movableBudget = Math.max(0, branchBudget - protectedSum);
+    if (movableSum > 0 && movableBudget < movableSum) {
+      const scale = movableBudget / movableSum;
+      for (let i = 0; i < branchCurves.length; i += 1) {
+        const c = branchCurves[i];
+        if (!c.isLeader && !c.isLetterTwig) {
+          branchQuotas[i] = Math.max(1, Math.floor(branchQuotas[i] * scale));
+        }
+      }
+    }
+
+    quotaSum = branchQuotas.reduce((acc, q) => acc + q, 0);
+    if (quotaSum > branchBudget) {
+      const trimOrder = branchCurves
+        .map((c, i) => ({ i, tierT: c.tierT, protected: c.isLeader || c.isLetterTwig }))
+        .filter((item) => !item.protected && item.tierT < 0.55)
+        .sort((a, b) => branchQuotas[b.i] - branchQuotas[a.i]);
+      let guard = 0;
+      while (quotaSum > branchBudget && guard < trimOrder.length * 10) {
+        let trimmed = false;
+        for (let k = 0; k < trimOrder.length && quotaSum > branchBudget; k += 1) {
+          const idx = trimOrder[k].i;
+          if (branchQuotas[idx] > 1) {
+            branchQuotas[idx] -= 1;
+            quotaSum -= 1;
+            trimmed = true;
+          }
+        }
+        if (!trimmed) break;
+        guard += 1;
+      }
+    }
+  }
+
+  // Distribute any remaining slots smoothly by largest fractional remainder
+  if (quotaSum < branchBudget) {
+    const remainderOrder = rawQuotas
+      .map((rq, i) => ({ i, rem: rq - Math.floor(rq) }))
+      .sort((a, b) => b.rem - a.rem);
+    const leftover = branchBudget - quotaSum;
+    for (let k = 0; k < leftover; k += 1) {
+      branchQuotas[remainderOrder[k % remainderOrder.length].i] += 1;
+    }
+  }
 
   const writeNeedle = (
     idx: number,
@@ -604,8 +666,10 @@ export function generateTreeStructure(quality: QualityConfig): TreeStructureData
       const pitchLift = (mod3 === 2 ? 0.22 : -0.14) + rand() * 0.44 + (curve.isLeader ? 0.32 : 0);
 
       const baseScale = curve.isLeader
-        ? 0.55 + rand() * 0.28
-        : (1.22 - curve.tierT * 0.48) * (0.84 + (1 - u) * 0.2) * (0.8 + rand() * 0.4);
+        ? 0.7 + rand() * 0.3
+        : curve.isLetterTwig
+          ? 0.82 + rand() * 0.28
+          : (1.22 - curve.tierT * 0.36) * (0.85 + (1 - u) * 0.2) * (0.82 + rand() * 0.38);
 
       writeNeedle(placed, tmpA, tmpDir, curve.tierT, u, fanAmount, pitchLift, baseScale);
       placed += 1;
@@ -614,8 +678,8 @@ export function generateTreeStructure(quality: QualityConfig): TreeStructureData
 
   // Remaining ~6% budget: deep interior core tufts for seamless dark-pine fullness
   while (placed < needleCount) {
-    const t = Math.pow(rand(), 1.15);
-    const py = MIN_WHORL_Y * 0.9 + t * (MAX_WHORL_Y - MIN_WHORL_Y * 0.7);
+    const t = Math.pow(rand(), 0.92);
+    const py = MIN_WHORL_Y * 0.9 + t * (MAX_WHORL_Y + 0.12 - MIN_WHORL_Y * 0.7);
     const az = rand() * Math.PI * 2;
     const maxR = theoreticalSpruceRadius(py) * 0.52;
     const r = 0.08 + rand() * maxR;
