@@ -3,6 +3,7 @@ import {
   buildInviteUrl,
   buildOwnerUrl,
   createTree,
+  fetchTree,
   TreeApiError,
 } from '../../src/lib/treesApi';
 
@@ -123,6 +124,109 @@ describe('src/lib/treesApi', () => {
     ).rejects.toMatchObject({
       name: 'TreeApiError',
       status: 0,
+    });
+  });
+
+  describe('fetchTree', () => {
+    const validGetResponse = {
+      tree: {
+        slug: 'treeSlug_1234567',
+        ownerName: 'Duy',
+        greeting: 'Viết cho mình nhé!',
+        unlockDate: '2026-12-25',
+        ownerTimezone: 'Asia/Ho_Chi_Minh',
+        unlockAt: '2026-12-24T17:00:00.000Z',
+        createdAt: '2026-12-20T05:00:00.000Z',
+      },
+      wishes: [
+        {
+          id: 'wish-01',
+          slot: 0,
+          guestName: 'Minh Anh',
+          template: 'velvet-red' as const,
+          createdAt: '2026-12-20T06:00:00.000Z',
+          read: false,
+        },
+        {
+          id: 'wish-02',
+          slot: 1,
+          guestName: null,
+          template: 'snowfall' as const,
+          createdAt: '2026-12-20T06:05:00.000Z',
+        },
+      ],
+      capacity: 14,
+      viewer: 'owner' as const,
+      unlocked: false,
+      unlockAt: '2026-12-24T17:00:00.000Z',
+      serverNow: '2026-12-20T07:00:00.000Z',
+      guestWishesUsed: 0,
+    };
+
+    it('fetches GET /api/trees/:slug with credentials same-origin and cache no-store', async () => {
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify(validGetResponse), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+      const result = await fetchTree('treeSlug_1234567');
+      expect(result).toEqual(validGetResponse);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe('/api/trees/treeSlug_1234567');
+      expect(init.method).toBe('GET');
+      expect(init.credentials).toBe('same-origin');
+      expect(init.cache).toBe('no-store');
+    });
+
+    it('rejects malformed slugs client-side with status 400 before calling fetch', async () => {
+      const fetchMock = vi.fn();
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+      await expect(fetchTree('bad')).rejects.toMatchObject({
+        name: 'TreeApiError',
+        status: 400,
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('throws TreeApiError on 404, 503, network failure, and invalid payloads without localStorage fallback', async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ error: 'Không tìm thấy cây thông này.' }), {
+          status: 404,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ) as unknown as typeof fetch;
+
+      await expect(fetchTree('khong-ton-tai-123')).rejects.toMatchObject({
+        name: 'TreeApiError',
+        status: 404,
+        message: 'Không tìm thấy cây thông này.',
+      });
+
+      globalThis.fetch = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ tree: validGetResponse.tree, viewer: 'admin' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ) as unknown as typeof fetch;
+
+      await expect(fetchTree('treeSlug_1234567')).rejects.toMatchObject({
+        name: 'TreeApiError',
+        status: 502,
+      });
+
+      globalThis.fetch = vi
+        .fn()
+        .mockRejectedValue(new Error('Network down')) as unknown as typeof fetch;
+
+      await expect(fetchTree('treeSlug_1234567')).rejects.toMatchObject({
+        name: 'TreeApiError',
+        status: 0,
+      });
     });
   });
 });

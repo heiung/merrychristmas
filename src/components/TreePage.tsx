@@ -1,0 +1,447 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Copy, Feather, RotateCw, TreePine } from 'lucide-react';
+import {
+  createCountdownAnchor,
+  formatCountdownLabel,
+  getRemainingUnlockMs,
+  getWaitingPhrase,
+  type ServerCountdownAnchor,
+} from '../../shared/treePresentation';
+import { TREE_LIMITS, type GetTreeResponse } from '../../shared/treeValidation';
+import { copyTextToClipboard } from '../lib/clipboard';
+import { soundEngine } from '../lib/soundEngine';
+import { buildInviteUrl, fetchTree, TreeApiError } from '../lib/treesApi';
+import { getEnvelopeSenderDisplay } from '../three/letters/envelopeSlots';
+import type { EnvelopePlacement, TreeEnvelopeItem } from '../types/scene';
+
+export interface TreePageProps {
+  slug: string;
+  hoveredEnvelope?: TreeEnvelopeItem | null;
+  onGoHome: () => void;
+  /** Syncs public envelope display items for this Tree up to App / <ChristmasScene>. */
+  onEnvelopesChange?: (envelopes: TreeEnvelopeItem[]) => void;
+  /** Notifies App when an overlay modal (wish composer / reader in Tickets 07 & 09) opens. */
+  onModalVisibilityChange?: (isModalOpen: boolean) => void;
+  /** Registers TreePage's 3D/keyboard envelope tap handler with App / <ChristmasScene>. */
+  onRegisterEnvelopeSelect?: (handler: ((placement: EnvelopePlacement) => void) | null) => void;
+  /** Extension seam for Ticket 07 (Guest 2-step wish composer). */
+  onStartWriteWish?: (treeState: GetTreeResponse) => void;
+  /** Extension seam for Ticket 09 (Owner opening an unlocked envelope). */
+  onOpenUnlockedEnvelope?: (placement: EnvelopePlacement, treeState: GetTreeResponse) => void;
+  /** Optional external reload counter (increment after mutations such as Ticket 07/11). */
+  reloadVersion?: number;
+}
+
+type TreeLoadState =
+  | { status: 'loading' }
+  | { status: 'not-found' }
+  | { status: 'error'; message: string }
+  | { status: 'ready'; data: GetTreeResponse; anchor: ServerCountdownAnchor };
+
+/**
+ * Converts `GET /api/trees/:slug` response wishes into display-only 3D envelope items.
+ * Unread status is exposed strictly for Owner after Unlock time.
+ */
+export function toTreeEnvelopeItems(data: GetTreeResponse): TreeEnvelopeItem[] {
+  const showUnread = data.viewer === 'owner' && data.unlocked;
+  return data.wishes.map((wish) => ({
+    id: wish.id,
+    slot: wish.slot,
+    senderName: wish.guestName,
+    recipientName: data.tree.ownerName,
+    template: wish.template,
+    unread: showUnread ? wish.read === false : undefined,
+  }));
+}
+
+export function TreePage({
+  slug,
+  hoveredEnvelope = null,
+  onGoHome,
+  onEnvelopesChange,
+  onModalVisibilityChange,
+  onRegisterEnvelopeSelect,
+  onStartWriteWish,
+  onOpenUnlockedEnvelope,
+  reloadVersion = 0,
+}: TreePageProps) {
+  const [loadState, setLoadState] = useState<TreeLoadState>({ status: 'loading' });
+  const [remainingMs, setRemainingMs] = useState(0);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const toastTimerRef = useRef<number | null>(null);
+  const activeAbortRef = useRef<AbortController | null>(null);
+  const loadStateRef = useRef<TreeLoadState>(loadState);
+  loadStateRef.current = loadState;
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 2400);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      activeAbortRef.current?.abort();
+    };
+  }, []);
+
+  const loadTree = useCallback(
+    async (options: { silent?: boolean } = {}) => {
+      activeAbortRef.current?.abort();
+      const controller = new AbortController();
+      activeAbortRef.current = controller;
+
+      if (!options.silent) {
+        setLoadState({ status: 'loading' });
+      }
+
+      try {
+        const data = await fetchTree(slug, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+
+        const capturedAtPerfMs = performance.now();
+        const anchor = createCountdownAnchor(data.unlockAt, data.serverNow, capturedAtPerfMs);
+        setRemainingMs(getRemainingUnlockMs(anchor, capturedAtPerfMs));
+        setLoadState({ status: 'ready', data, anchor });
+      } catch (err) {
+        if (controller.signal.aborted) return;
+
+        if (err instanceof TreeApiError && (err.status === 404 || err.status === 400)) {
+          setLoadState({ status: 'not-found' });
+          return;
+        }
+
+        const message =
+          err instanceof TreeApiError
+            ? err.message
+            : 'Không thể tải thông tin cây thông lúc này. Vui lòng thử lại sau.';
+        if (!options.silent) {
+          setLoadState({ status: 'error', message });
+        } else {
+          showToast(message);
+        }
+      }
+    },
+    [slug, showToast],
+  );
+
+  useEffect(() => {
+    void loadTree();
+  }, [loadTree, reloadVersion]);
+
+  // Keep 3D scene envelopes synced with the loaded Tree
+  const envelopes = useMemo(
+    () => (loadState.status === 'ready' ? toTreeEnvelopeItems(loadState.data) : []),
+    [loadState],
+  );
+
+  useEffect(() => {
+    onEnvelopesChange?.(envelopes);
+  }, [envelopes, onEnvelopesChange]);
+
+  useEffect(() => {
+    return () => {
+      onEnvelopesChange?.([]);
+      onModalVisibilityChange?.(false);
+      onRegisterEnvelopeSelect?.(null);
+    };
+  }, [onEnvelopesChange, onModalVisibilityChange, onRegisterEnvelopeSelect]);
+
+  // Register envelope tap handler for 3D clicks & keyboard navigation
+  const handleEnvelopeSelect = useCallback(
+    (placement: EnvelopePlacement) => {
+      const current = loadStateRef.current;
+      if (current.status !== 'ready') return;
+
+      soundEngine.playSoftTap();
+      const { data } = current;
+      if (data.viewer !== 'owner') {
+        showToast('Lời chúc này đã được niêm phong 🔒');
+        return;
+      }
+
+      if (!data.unlocked) {
+        showToast(getWaitingPhrase(data.tree.unlockDate));
+        return;
+      }
+
+      onOpenUnlockedEnvelope?.(placement, data);
+    },
+    [onOpenUnlockedEnvelope, showToast],
+  );
+
+  useEffect(() => {
+    onRegisterEnvelopeSelect?.(handleEnvelopeSelect);
+    return () => onRegisterEnvelopeSelect?.(null);
+  }, [handleEnvelopeSelect, onRegisterEnvelopeSelect]);
+
+  // Monotonic server-anchored countdown for Owner before unlock
+  useEffect(() => {
+    if (loadState.status !== 'ready') return;
+    if (loadState.data.viewer !== 'owner' || loadState.data.unlocked) return;
+
+    const { anchor } = loadState;
+    const initialMs = getRemainingUnlockMs(anchor, performance.now());
+    setRemainingMs(initialMs);
+
+    if (initialMs <= 0) {
+      const retryTimer = window.setTimeout(() => {
+        void loadTree({ silent: true });
+      }, 600);
+      return () => window.clearTimeout(retryTimer);
+    }
+
+    let lastDisplayedSecond = Math.floor(initialMs / 1000);
+    let triggeredRefetch = false;
+
+    const intervalId = window.setInterval(() => {
+      const nextMs = getRemainingUnlockMs(anchor, performance.now());
+      if (nextMs <= 0) {
+        setRemainingMs(0);
+        if (!triggeredRefetch) {
+          triggeredRefetch = true;
+          window.clearInterval(intervalId);
+          void loadTree({ silent: true });
+        }
+        return;
+      }
+
+      const nextSecond = Math.floor(nextMs / 1000);
+      if (nextSecond !== lastDisplayedSecond) {
+        lastDisplayedSecond = nextSecond;
+        setRemainingMs(nextMs);
+      }
+    }, 250);
+
+    return () => window.clearInterval(intervalId);
+  }, [loadState, loadTree]);
+
+  const handleCopyInviteLink = async (treeSlug: string) => {
+    soundEngine.playSoftTap();
+    const copied = await copyTextToClipboard(buildInviteUrl(treeSlug));
+    showToast(copied ? 'Đã sao chép Link mời' : 'Không thể sao chép Link mời');
+  };
+
+  const handleWriteWishClick = (data: GetTreeResponse) => {
+    soundEngine.playSoftTap();
+    onStartWriteWish?.(data);
+  };
+
+  const toastBanner = toast ? (
+    <div
+      role="status"
+      aria-live="polite"
+      className="pill-red pointer-events-none fixed left-1/2 top-1/2 z-[60] max-w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 px-6 py-3 text-center text-[1.05rem] font-extrabold"
+    >
+      {toast}
+    </div>
+  ) : null;
+
+  if (loadState.status === 'loading') {
+    return (
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]">
+        <section
+          role="status"
+          aria-live="polite"
+          className="card-glass pointer-events-auto w-full max-w-[490px] px-6 py-5 text-center"
+        >
+          <p className="text-[1.05rem] font-bold text-[#3D2B2D]">Đang tải cây thông…</p>
+        </section>
+      </div>
+    );
+  }
+
+  if (loadState.status === 'not-found') {
+    return (
+      <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center p-4">
+        <section
+          aria-label="Không tìm thấy cây thông"
+          className="card-glass pointer-events-auto w-full max-w-[490px] px-6 py-6 text-center"
+        >
+          <p className="eyebrow-pill">Không tìm thấy cây</p>
+          <h1 className="mt-3 font-display text-[1.6rem] font-bold leading-snug text-[#C41E2E] sm:text-[1.75rem]">
+            Cây thông này không tồn tại
+          </h1>
+          <p className="mt-2 text-[1.05rem] font-semibold leading-[1.55] text-[#2D1D1F]">
+            Đường dẫn có thể bị sai hoặc thiếu ký tự. Bạn hãy kiểm tra lại Link mời, hoặc tự tạo một cây thông mới nhé.
+          </p>
+          <button
+            type="button"
+            onClick={onGoHome}
+            className="btn-crimson mt-5 inline-flex min-h-[54px] w-full items-center justify-center gap-2.5 rounded-full px-7 text-[1.08rem] font-extrabold cursor-pointer sm:w-auto"
+          >
+            <TreePine className="h-5 w-5 text-[#FFE184]" aria-hidden="true" />
+            <span>Tạo cây thông của bạn</span>
+          </button>
+        </section>
+      </div>
+    );
+  }
+
+  if (loadState.status === 'error') {
+    return (
+      <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center p-4">
+        <section
+          role="alert"
+          aria-label="Lỗi tải cây thông"
+          className="card-glass pointer-events-auto w-full max-w-[490px] px-6 py-6 text-center"
+        >
+          <p className="eyebrow-pill">Không thể tải cây</p>
+          <h1 className="mt-3 font-display text-[1.55rem] font-bold leading-snug text-[#C41E2E] sm:text-[1.7rem]">
+            Đã có sự cố kết nối
+          </h1>
+          <p className="alert-error mt-3">{loadState.message}</p>
+          <div className="mt-5 flex flex-wrap justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playSoftTap();
+                void loadTree();
+              }}
+              className="btn-crimson inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-6 text-[1.025rem] font-extrabold cursor-pointer"
+            >
+              <RotateCw className="h-4 w-4" aria-hidden="true" />
+              <span>Thử lại</span>
+            </button>
+            <button
+              type="button"
+              onClick={onGoHome}
+              className="btn-outline inline-flex min-h-[48px] items-center justify-center px-5 text-[1rem] font-bold cursor-pointer"
+            >
+              Về trang chủ
+            </button>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  const { data } = loadState;
+  const wishCount = data.wishes.length;
+  const unreadCount =
+    data.viewer === 'owner' && data.unlocked
+      ? data.wishes.filter((wish) => wish.read === false).length
+      : 0;
+  const hoverChip = hoveredEnvelope ? (
+    <div className="pill-red pointer-events-none fixed left-1/2 top-32 z-30 max-w-[calc(100vw-2rem)] -translate-x-1/2 px-5 py-2 text-[1.02rem] font-extrabold whitespace-nowrap sm:top-24">
+      {`từ ${getEnvelopeSenderDisplay(hoveredEnvelope.senderName)}`}
+      {data.viewer === 'owner' && data.unlocked
+        ? hoveredEnvelope.unread
+          ? ' · ✨ Chưa đọc'
+          : ''
+        : ' · 🔒'}
+    </div>
+  ) : null;
+
+  if (data.viewer === 'owner') {
+    const waitingPhrase = getWaitingPhrase(data.tree.unlockDate);
+
+    return (
+      <>
+        {toastBanner}
+        {hoverChip}
+
+        <div
+          data-testid="tree-status-pill"
+          className="pill-red pointer-events-none fixed left-1/2 top-[calc(max(0.85rem,env(safe-area-inset-top,0px))+3.5rem)] z-20 max-w-[calc(100vw-2rem)] -translate-x-1/2 px-5 py-2.5 text-center text-[1.05rem] font-extrabold whitespace-nowrap sm:top-[max(1.1rem,env(safe-area-inset-top,0px))] sm:text-[1.125rem]"
+        >
+          <span className="tabular-nums">
+            {data.unlocked ? '🎉 Cây đã mở' : formatCountdownLabel(remainingMs)}
+          </span>
+        </div>
+
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]">
+          <section
+            aria-label="Cây của bạn"
+            className="card-glass pointer-events-auto w-full max-w-[490px] px-6 py-5 text-center"
+          >
+            <p className="eyebrow-pill">Cây của bạn</p>
+            <h1 className="mt-2 font-display text-[1.5rem] font-bold leading-snug text-[#C41E2E] sm:text-[1.65rem]">
+              {wishCount === 0
+                ? 'Chưa có lời chúc nào'
+                : `${wishCount} lời chúc đang treo trên cây`}
+            </h1>
+            <p
+              className={`mt-1.5 text-[1.05rem] font-bold leading-[1.5] ${
+                data.unlocked && unreadCount > 0 ? 'text-[#B91929]' : 'text-[#3D2B2D]'
+              }`}
+            >
+              {data.unlocked
+                ? unreadCount > 0
+                  ? `✨ ${unreadCount} thư chưa đọc đang nhấp nháy. Chạm vào phong bì để đọc.`
+                  : 'Bạn đã đọc hết rồi 💛'
+                : waitingPhrase}
+            </p>
+            <button
+              type="button"
+              onClick={() => void handleCopyInviteLink(data.tree.slug)}
+              className="btn-outline mt-4 inline-flex min-h-[48px] items-center justify-center gap-2 px-6 text-[1rem] font-extrabold cursor-pointer"
+            >
+              <Copy className="h-4 w-4" aria-hidden="true" />
+              <span>Sao chép Link mời</span>
+            </button>
+          </section>
+        </div>
+      </>
+    );
+  }
+
+  const remainingSlots = Math.max(0, data.capacity - wishCount);
+  const isFull = remainingSlots <= 0;
+  const guestWishesUsed = data.guestWishesUsed ?? 0;
+  const canWriteMore = !isFull && guestWishesUsed < TREE_LIMITS.wishesPerDevice;
+
+  return (
+    <>
+      {toastBanner}
+      {hoverChip}
+
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]">
+        <section
+          aria-label={`Cây thông của ${data.tree.ownerName}`}
+          className="card-glass pointer-events-auto w-full max-w-[490px] px-6 py-5 text-center"
+        >
+          <h1 className="eyebrow-pill max-w-full break-words">
+            {`Cây thông của ${data.tree.ownerName}`}
+          </h1>
+          {data.tree.greeting && (
+            <p className="mt-3 font-serif text-[1.25rem] font-semibold italic leading-[1.5] text-[#8F1523] break-words sm:text-[1.35rem]">
+              {`“${data.tree.greeting}”`}
+            </p>
+          )}
+          <p
+            className={`mt-2.5 text-[1rem] font-bold ${
+              isFull ? 'text-[#C41E2E]' : 'text-[#4A383A]'
+            }`}
+          >
+            {isFull ? 'Cây đã đầy' : `${wishCount} lời chúc · còn ${remainingSlots} chỗ`}
+          </p>
+          {!isFull && (
+            <button
+              type="button"
+              disabled={!canWriteMore}
+              onClick={() => handleWriteWishClick(data)}
+              className="btn-crimson mt-4 inline-flex min-h-[54px] w-full items-center justify-center gap-2.5 rounded-full px-7 text-[1.08rem] font-extrabold cursor-pointer disabled:cursor-not-allowed disabled:opacity-55 sm:w-auto"
+            >
+              <Feather className="h-5 w-5" aria-hidden="true" />
+              <span>
+                {canWriteMore
+                  ? `Viết thư cho ${data.tree.ownerName}`
+                  : 'Bạn đã gửi đủ 2 lời chúc'}
+              </span>
+            </button>
+          )}
+        </section>
+      </div>
+    </>
+  );
+}

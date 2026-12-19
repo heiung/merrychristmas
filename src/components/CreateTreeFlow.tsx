@@ -12,6 +12,7 @@ import {
   type CreateTreeResponse,
   type TreeSummary,
 } from '../../shared/treeValidation';
+import { copyTextToClipboard } from '../lib/clipboard';
 import { detectInAppBrowser } from '../lib/inAppBrowser';
 import { soundEngine } from '../lib/soundEngine';
 import {
@@ -28,32 +29,6 @@ export interface CreateTreeFlowProps {
   onModalVisibilityChange?: (isModalOpen: boolean) => void;
   /** Optional slot below the welcome card (used by Ticket 12 for "Cây của tôi"). */
   belowWelcomeSlot?: ReactNode;
-}
-
-async function copyTextToClipboard(text: string): Promise<boolean> {
-  try {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // Fallback below when Clipboard API is unavailable or denied
-  }
-
-  try {
-    const textarea = document.createElement('textarea');
-    textarea.value = text;
-    textarea.setAttribute('readonly', '');
-    textarea.style.position = 'fixed';
-    textarea.style.opacity = '0';
-    document.body.appendChild(textarea);
-    textarea.select();
-    const copied = document.execCommand('copy');
-    document.body.removeChild(textarea);
-    return copied;
-  } catch {
-    return false;
-  }
 }
 
 interface LinkCopyRowProps {

@@ -11,7 +11,6 @@ import {
   type ReactNode,
 } from 'react';
 import type { LetterRecord, TemplateId } from '../shared/letterValidation';
-import { formatUnlockDateVi } from '../shared/treeDates';
 import type { TreeSummary } from '../shared/treeValidation';
 import { SAMPLE_LETTERS } from './data/sampleLetters';
 import type {
@@ -29,6 +28,7 @@ import { CreateTreeFlow } from './components/CreateTreeFlow';
 import { HudOverlay, WolloNavbar, type ActiveTab } from './components/HudOverlay';
 import { MinimalHeader } from './components/MinimalHeader';
 import { TabPanels } from './components/TabPanels';
+import { TreePage } from './components/TreePage';
 
 const ChristmasScene = lazy(() => import('./three/ChristmasScene'));
 const ComposerModal = lazy(() =>
@@ -166,64 +166,16 @@ function SceneLoadingBackdrop() {
   );
 }
 
-interface TreeRoutePlaceholderProps {
-  slug: string;
-  createdTree: TreeSummary | null;
-  onGoHome: () => void;
-}
-
-/**
- * Lightweight placeholder for `/cay/:slug` until Ticket 06 implements full
- * Owner & Guest Tree viewing backed by `GET /api/trees/:slug`.
- */
-function TreeRoutePlaceholder({
-  slug,
-  createdTree,
-  onGoHome,
-}: TreeRoutePlaceholderProps) {
-  const matchedTree = createdTree?.slug === slug ? createdTree : null;
-
-  return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]">
-      <section
-        aria-label="Trang Cây thông"
-        className="card-glass pointer-events-auto w-full max-w-[490px] px-6 py-5 text-center"
-      >
-        <p className="eyebrow-pill">
-          {matchedTree ? 'Cây của bạn' : 'Cây thông lời chúc'}
-        </p>
-        <h1 className="mt-2.5 font-display text-[1.6rem] font-bold leading-snug text-[#C41E2E] break-words sm:text-[1.8rem]">
-          {matchedTree ? `Cây thông của ${matchedTree.ownerName}` : 'Cây thông Giáng sinh'}
-        </h1>
-        {matchedTree ? (
-          <p className="mt-1.5 text-[1.05rem] font-bold text-[#3D2B2D]">
-            {`Mở vào 00:00 ngày ${formatUnlockDateVi(matchedTree.unlockDate)}`}
-          </p>
-        ) : (
-          <p className="mt-1.5 font-mono text-[1rem] font-semibold text-[#5E494C] break-all">
-            {`/cay/${slug}`}
-          </p>
-        )}
-        <button
-          type="button"
-          onClick={onGoHome}
-          className="btn-outline mt-4 inline-flex min-h-[48px] items-center justify-center px-6 text-[1rem] font-extrabold cursor-pointer"
-        >
-          Về trang chủ
-        </button>
-      </section>
-    </div>
-  );
-}
-
 export function App() {
   const reducedMotion = useReducedMotion();
 
   const [route, setRoute] = useState<AppRoute>(() =>
     parseAppRoute(window.location.pathname),
   );
-  const [recentCreatedTree, setRecentCreatedTree] = useState<TreeSummary | null>(null);
   const [createFlowModalOpen, setCreateFlowModalOpen] = useState(false);
+  const [treeEnvelopes, setTreeEnvelopes] = useState<TreeEnvelopeItem[]>(EMPTY_ENVELOPES);
+  const [treeModalOpen, setTreeModalOpen] = useState(false);
+  const treeSelectPlacementRef = useRef<((placement: EnvelopePlacement) => void) | null>(null);
 
   const [webglStatus, setWebglStatus] = useState<
     'checking' | 'ready' | 'unsupported' | 'context-lost'
@@ -299,12 +251,16 @@ export function App() {
   const lettersBySlugRef = useRef(lettersBySlug);
   lettersBySlugRef.current = lettersBySlug;
 
-  // Legacy `/thu/:slug` route mounts sample/saved envelopes; Home `/` renders an empty 3D tree
+  // Legacy `/thu/:slug` route mounts sample/saved envelopes; `/cay/:slug` mounts Tree envelopes; Home `/` renders an empty 3D tree
   const legacyEnvelopes = useMemo(
     () => allLetters.map((letter, slot) => toTreeEnvelope(letter, slot)),
     [allLetters],
   );
-  const sceneEnvelopes = isLegacyRoute ? legacyEnvelopes : EMPTY_ENVELOPES;
+  const sceneEnvelopes = isLegacyRoute
+    ? legacyEnvelopes
+    : route.kind === 'tree'
+      ? treeEnvelopes
+      : EMPTY_ENVELOPES;
 
   const handleOpenComplete = useCallback((envelope: TreeEnvelopeItem) => {
     const target = lettersBySlugRef.current.get(envelope.id);
@@ -407,10 +363,11 @@ export function App() {
   const isLegacyModalOpen = composerOpen || readerLetter !== null || shareLetter !== null;
   const isSceneModalOpen = isLegacyRoute
     ? isLegacyModalOpen || activeTab !== 'tree'
-    : route.kind === 'home' && createFlowModalOpen;
+    : route.kind === 'home'
+      ? createFlowModalOpen
+      : treeModalOpen;
 
   const handleNavigateToTree = useCallback((tree: TreeSummary) => {
-    setRecentCreatedTree(tree);
     setCreateFlowModalOpen(false);
     const nextPath = buildTreePath(tree.slug);
     if (window.location.pathname !== nextPath) {
@@ -422,11 +379,19 @@ export function App() {
   const handleNavigateHome = useCallback(() => {
     soundEngine.playSoftTap();
     setCreateFlowModalOpen(false);
+    setTreeModalOpen(false);
     if (window.location.pathname !== HOME_PATH) {
       window.history.pushState({}, '', HOME_PATH);
     }
     setRoute({ kind: 'home' });
   }, []);
+
+  const handleRegisterTreeEnvelopeSelect = useCallback(
+    (handler: ((placement: EnvelopePlacement) => void) | null) => {
+      treeSelectPlacementRef.current = handler;
+    },
+    [],
+  );
 
   const handleChangeTab = useCallback(
     (tab: ActiveTab) => {
@@ -439,13 +404,18 @@ export function App() {
 
   const handleSelectPlacement = useCallback(
     (placement: EnvelopePlacement) => {
+      if (route.kind === 'tree') {
+        if (envelopeFlow.isAnimating) return;
+        treeSelectPlacementRef.current?.(placement);
+        return;
+      }
       if (!isLegacyRoute || envelopeFlow.isAnimating) return;
       setActiveTab('tree');
       setComposerOpen(false);
       setShareLetter(null);
       envelopeFlow.openEnvelope(placement.envelope);
     },
-    [isLegacyRoute, envelopeFlow.isAnimating, envelopeFlow.openEnvelope],
+    [route.kind, isLegacyRoute, envelopeFlow.isAnimating, envelopeFlow.openEnvelope],
   );
 
   const handleSelectLetterDirect = useCallback(
@@ -626,10 +596,13 @@ export function App() {
         )}
 
         {route.kind === 'tree' && (
-          <TreeRoutePlaceholder
+          <TreePage
             slug={route.slug}
-            createdTree={recentCreatedTree}
+            hoveredEnvelope={envelopeFlow.hoveredEnvelope}
             onGoHome={handleNavigateHome}
+            onEnvelopesChange={setTreeEnvelopes}
+            onModalVisibilityChange={setTreeModalOpen}
+            onRegisterEnvelopeSelect={handleRegisterTreeEnvelopeSelect}
           />
         )}
 

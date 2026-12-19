@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { TemplateId } from './letterValidation';
 import {
   computeUnlockAtUtc,
   isValidTimeZone,
@@ -44,6 +45,34 @@ export interface TreeSummary {
 export interface CreateTreeResponse {
   tree: TreeSummary;
   ownerSecret: string;
+}
+
+export type TreeViewerRole = 'owner' | 'guest';
+
+/**
+ * Public envelope metadata returned by `GET /api/trees/:slug`.
+ * Never includes wish body or device hash.
+ */
+export interface TreeWishEnvelope {
+  id: string;
+  slot: number;
+  guestName: string | null;
+  template: TemplateId;
+  createdAt: string;
+  /** Present only for Owner when `unlocked === true` (Ticket 09). */
+  read?: boolean;
+}
+
+export interface GetTreeResponse {
+  tree: TreeSummary;
+  wishes: TreeWishEnvelope[];
+  capacity: number;
+  viewer: TreeViewerRole;
+  unlocked: boolean;
+  unlockAt: string;
+  serverNow: string;
+  /** Count of wishes already submitted by the current device for this tree (Ticket 08). */
+  guestWishesUsed?: number;
 }
 
 export type CreateTreeFieldName = 'ownerName' | 'greeting' | 'unlockDate' | 'timeZone';
