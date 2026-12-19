@@ -59,6 +59,9 @@ export interface LetterTemplate {
   swatchGradient: string;
 }
 
+const UNIFIED_LETTER_BODY_FONT = "'Lora', Georgia, serif";
+const UNIFIED_LETTER_BODY_CLASS = 'text-[1.04rem] leading-[1.68] font-medium';
+
 export const LETTER_TEMPLATES: Record<TemplateId, LetterTemplate> = {
   kraft: {
     id: 'kraft',
@@ -76,8 +79,8 @@ export const LETTER_TEMPLATES: Record<TemplateId, LetterTemplate> = {
     borderColor: 'rgba(78, 49, 27, 0.42)',
     tieStyle: 'twine',
     sealStyle: 'tree-wax',
-    bodyFont: "'Patrick Hand', 'Be Vietnam Pro', cursive",
-    bodyFontClass: 'text-[1.15rem] leading-[1.75]',
+    bodyFont: UNIFIED_LETTER_BODY_FONT,
+    bodyFontClass: UNIFIED_LETTER_BODY_CLASS,
     pattern: 'kraft',
     cardImage: assetUrl('assets/letters/card-kraft.jpg'),
     envelopeImage: assetUrl('assets/letters/env-kraft.jpg'),
@@ -103,9 +106,8 @@ export const LETTER_TEMPLATES: Record<TemplateId, LetterTemplate> = {
     foilColor: '#E5C474',
     tieStyle: 'gold-ribbon',
     sealStyle: 'snowflake-wax',
-    bodyFont: "'Cormorant Garamond', Georgia, serif",
-    bodyItalic: true,
-    bodyFontClass: 'text-[1.28rem] leading-[1.72] font-medium',
+    bodyFont: UNIFIED_LETTER_BODY_FONT,
+    bodyFontClass: UNIFIED_LETTER_BODY_CLASS,
     pattern: 'ivory-gold',
     cardImage: assetUrl('assets/letters/card-ivory-gold.jpg'),
     envelopeImage: assetUrl('assets/letters/env-ivory-gold.jpg'),
@@ -131,8 +133,8 @@ export const LETTER_TEMPLATES: Record<TemplateId, LetterTemplate> = {
     foilColor: '#E4F0FC',
     tieStyle: 'silver-ribbon',
     sealStyle: 'snowflake-charm',
-    bodyFont: "'Dancing Script', 'Be Vietnam Pro', cursive",
-    bodyFontClass: 'text-[1.32rem] leading-[1.7]',
+    bodyFont: UNIFIED_LETTER_BODY_FONT,
+    bodyFontClass: UNIFIED_LETTER_BODY_CLASS,
     pattern: 'snowfall',
     cardImage: assetUrl('assets/letters/card-snowfall.jpg'),
     envelopeImage: assetUrl('assets/letters/env-snowfall.jpg'),
@@ -160,8 +162,8 @@ export const LETTER_TEMPLATES: Record<TemplateId, LetterTemplate> = {
     isVelvet: true,
     tieStyle: 'gold-ribbon',
     sealStyle: 'tree-wax',
-    bodyFont: "'Charm', 'Cormorant Garamond', cursive",
-    bodyFontClass: 'text-[1.22rem] leading-[1.78]',
+    bodyFont: UNIFIED_LETTER_BODY_FONT,
+    bodyFontClass: UNIFIED_LETTER_BODY_CLASS,
     pattern: 'velvet-red',
     cardImage: assetUrl('assets/letters/card-velvet-red.jpg'),
     envelopeImage: assetUrl('assets/letters/env-velvet-red.jpg'),
@@ -189,9 +191,8 @@ export const LETTER_TEMPLATES: Record<TemplateId, LetterTemplate> = {
     isVelvet: true,
     tieStyle: 'pinecone-sprig',
     sealStyle: 'pinecone',
-    bodyFont: "'Lora', Georgia, serif",
-    bodyItalic: true,
-    bodyFontClass: 'text-[1.08rem] leading-[1.82]',
+    bodyFont: UNIFIED_LETTER_BODY_FONT,
+    bodyFontClass: UNIFIED_LETTER_BODY_CLASS,
     pattern: 'forest-green',
     cardImage: assetUrl('assets/letters/card-forest-green.jpg'),
     envelopeImage: assetUrl('assets/letters/env-forest-green.jpg'),
@@ -216,8 +217,8 @@ export const LETTER_TEMPLATES: Record<TemplateId, LetterTemplate> = {
     borderColor: 'rgba(92, 54, 24, 0.55)',
     tieStyle: 'leather-twine',
     sealStyle: 'tree-wax',
-    bodyFont: "'Charm', 'Cormorant Garamond', cursive",
-    bodyFontClass: 'text-[1.2rem] leading-[1.8]',
+    bodyFont: UNIFIED_LETTER_BODY_FONT,
+    bodyFontClass: UNIFIED_LETTER_BODY_CLASS,
     pattern: 'parchment',
     cardImage: assetUrl('assets/letters/card-parchment.png'),
     envelopeImage: assetUrl('assets/letters/env-parchment.jpg'),

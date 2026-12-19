@@ -206,7 +206,7 @@ function renderInnerLetterCanvas(
 
   const topY = template === 'forest-green' ? 142 : 132;
   ctx.fillStyle = tpl.accentColor;
-  ctx.font = 'italic 600 22px "Cormorant Garamond", "Be Vietnam Pro", Georgia, serif';
+  ctx.font = 'italic 600 22px "Fraunces", Georgia, serif';
   const greeting = truncateTextToWidth(ctx, `Gửi ${recClean}!`, INNER_W - 96, 28);
   ctx.fillText(greeting, INNER_W * 0.5, topY);
 
@@ -231,14 +231,14 @@ function renderInnerLetterCanvas(
   }
   ctx.globalAlpha = 1;
 
-  // Signature script & sender name
+  // Signature heading & sender name (Fraunces with full Vietnamese diacritics)
   ctx.fillStyle = tpl.accentColor;
-  ctx.font = '600 24px "Dancing Script", "Be Vietnam Pro", cursive';
+  ctx.font = '700 21px "Fraunces", Georgia, serif';
   ctx.fillText('Merry Christmas! ♡', INNER_W * 0.5, 360);
 
   ctx.textAlign = 'right';
   ctx.fillStyle = tpl.inkColor;
-  ctx.font = '600 17px "Cormorant Garamond", "Be Vietnam Pro", Georgia, serif';
+  ctx.font = '600 17px "Fraunces", Georgia, serif';
   ctx.fillText(truncateTextToWidth(ctx, `Từ: ${senderClean}`, 185, 22), INNER_W - 50, 405);
   ctx.restore();
 }
@@ -296,24 +296,30 @@ function renderNameTagCanvas(
   ctx.arc(holeX, holeY, 5.5, 0, Math.PI * 2);
   ctx.fill();
 
-  // Prominent handwritten "Từ:" + large sender name matching reference tag layout
+  // Crisp "Từ:" label + auto-fitted sender name (Nunito + Fraunces, full Vietnamese diacritics)
   const senderClean = sender.normalize('NFC').trim() || 'Bạn thân';
   const centerX = TAG_W * 0.5 + 10;
-  const maxW = TAG_W - 60;
+  const maxW = TAG_W - 52;
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#4B2B13';
-  ctx.font = '600 28px "Patrick Hand", "Be Vietnam Pro", cursive';
-  ctx.fillText('Từ:', centerX, 66);
+  ctx.font = '700 24px "Nunito", system-ui, sans-serif';
+  ctx.fillText('Từ:', centerX, 64);
 
   ctx.fillStyle = '#221105';
-  const isLong = Array.from(senderClean).length > 12;
-  ctx.font = isLong
-    ? '700 32px "Patrick Hand", "Cormorant Garamond", "Be Vietnam Pro", cursive'
-    : '700 44px "Patrick Hand", "Cormorant Garamond", "Be Vietnam Pro", cursive';
-  const senderLabel = truncateTextToWidth(ctx, senderClean, maxW, 20);
-  ctx.fillText(senderLabel, centerX, 122);
+  const candidateSizes = [36, 30, 25, 21];
+  let chosenSize = candidateSizes[candidateSizes.length - 1];
+  for (const size of candidateSizes) {
+    ctx.font = `700 ${size}px "Fraunces", Georgia, serif`;
+    if (ctx.measureText(senderClean).width <= maxW) {
+      chosenSize = size;
+      break;
+    }
+  }
+  ctx.font = `700 ${chosenSize}px "Fraunces", Georgia, serif`;
+  const senderLabel = truncateTextToWidth(ctx, senderClean, maxW, 24);
+  ctx.fillText(senderLabel, centerX, chosenSize <= 25 ? 118 : 122);
 }
 
 // ---------------------------------------------------------------------------

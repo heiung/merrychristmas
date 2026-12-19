@@ -154,7 +154,7 @@ export function WolloNavbar({
                   <circle cx="8" cy="8" r="1.4" fill="currentColor" />
                 </svg>
 
-                <span className="bg-gradient-to-b from-white via-[#FFF7E2] to-[#F7D78C] bg-clip-text font-script text-[1.16rem] font-bold leading-none tracking-[0.01em] text-transparent whitespace-nowrap drop-shadow-[0_2px_10px_rgba(5,9,20,0.78)] sm:text-[1.5rem] lg:text-[1.68rem]">
+                <span className="bg-gradient-to-b from-white via-[#FFF7E2] to-[#F7D78C] bg-clip-text font-display text-[1.2rem] font-extrabold leading-none tracking-[-0.01em] text-transparent whitespace-nowrap drop-shadow-[0_2px_10px_rgba(5,9,20,0.78)] sm:text-[1.48rem] lg:text-[1.68rem]">
                   Merry Christmas
                 </span>
 
@@ -282,7 +282,7 @@ export function WolloNavbar({
               type="button"
               onClick={onOpenComposer}
               {...liquidHandlers}
-              className="lg-cta-pill inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 px-3 text-[0.82rem] font-medium whitespace-nowrap cursor-pointer sm:px-5 sm:text-[0.84rem]"
+              className="lg-cta-pill inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 px-3.5 text-[1rem] font-bold whitespace-nowrap cursor-pointer sm:px-5"
             >
               <Feather className="relative z-[2] h-4 w-4 shrink-0 text-[#FFE184] drop-shadow-[0_0_8px_rgba(255,225,132,0.55)]" strokeWidth={1.85} aria-hidden="true" />
               <span className="relative z-[2] sm:hidden">Viết thư</span>
@@ -338,26 +338,26 @@ export function HudOverlay({
 
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-col items-center gap-2.5 px-4 pb-[calc(max(0.85rem,env(safe-area-inset-bottom,0px))+4.75rem)] md:pb-6 select-none">
-      {/* Recipient Welcome Card (crisp Wollo pure-white card) */}
+      {/* Recipient Welcome Card (Variant A warm-ivory glass card) */}
       {recipientLetter && recipientTemplate && (
         <section
           aria-label="Thông báo có thư mới"
-          className="pointer-events-auto w-full max-w-[420px] rounded-2xl border border-[#E6E8EE] bg-white/96 px-5 py-4 text-center text-[#0B0C0E] shadow-[0_18px_48px_rgba(5,9,20,0.34)] backdrop-blur-md"
+          className="card-glass pointer-events-auto w-full max-w-[460px] px-6 py-5 text-center"
         >
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-[#6A24FA]/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6A24FA]">
-            <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+          <div className="eyebrow-pill">
+            <Sparkles className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
             <span>Bạn có một lá thư Giáng sinh</span>
           </div>
 
-          <p className="mt-2 font-display text-[1.22rem] font-semibold leading-snug text-[#0B0C0E] break-words sm:text-[1.32rem]">
+          <p className="mt-2.5 font-display text-[1.35rem] font-bold leading-snug text-[#C41E2E] break-words sm:text-[1.5rem]">
             {`Từ ${recipientLetter.sender} gửi ${recipientLetter.recipient}`}
           </p>
 
-          <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2.5">
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
             <button
               type="button"
               onClick={onFocusRecipientLetter}
-              className="btn-wollo-violet inline-flex min-h-[44px] items-center justify-center gap-2 px-5 text-[0.88rem] font-medium cursor-pointer"
+              className="btn-crimson inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-[1.02rem] font-extrabold cursor-pointer"
             >
               <span
                 aria-hidden="true"
@@ -369,7 +369,7 @@ export function HudOverlay({
             <button
               type="button"
               onClick={onDismissRecipientBanner}
-              className="btn-wollo-outline inline-flex min-h-[44px] items-center justify-center px-4 text-[0.86rem] font-medium cursor-pointer"
+              className="btn-outline inline-flex min-h-[48px] items-center justify-center px-5 text-[1rem] font-bold cursor-pointer"
             >
               Xem cả cây
             </button>
@@ -382,15 +382,15 @@ export function HudOverlay({
         <div
           role="status"
           aria-live="polite"
-          className="pointer-events-auto flex w-full max-w-[440px] items-start justify-between gap-3 rounded-2xl border border-[#E6E8EE] bg-white/96 px-4 py-3.5 text-[#0B0C0E] shadow-[0_16px_42px_rgba(5,9,20,0.32)] backdrop-blur-md"
+          className="card-glass pointer-events-auto flex w-full max-w-[480px] items-start justify-between gap-3 px-5 py-4"
         >
           <div className="min-w-0 text-left">
-            <span className="inline-block rounded-full bg-[#F45197]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#B91C67]">
+            <span className="eyebrow-pill">
               Không tìm thấy liên kết
             </span>
-            <p className="mt-1.5 text-[0.84rem] leading-relaxed text-[#525660] text-pretty">
+            <p className="mt-2 text-[1rem] font-semibold leading-relaxed text-[#3D2B2D] text-pretty">
               Liên kết{' '}
-              <span className="font-mono font-medium text-[#0B0C0E] break-all">
+              <span className="font-mono font-bold text-[#1E1415] break-all">
                 {truncatedSlug}
               </span>{' '}
               không tồn tại hoặc đã bị xóa. Bạn vẫn có thể ngắm cây thông và viết lá thư mới.
@@ -400,26 +400,26 @@ export function HudOverlay({
             type="button"
             onClick={onDismissNotFound}
             aria-label="Đóng thông báo không tìm thấy thư"
-            className="btn-wollo-outline flex h-11 w-11 shrink-0 items-center justify-center rounded-xl cursor-pointer"
+            className="btn-outline flex h-11 w-11 shrink-0 items-center justify-center rounded-xl cursor-pointer"
           >
-            <X className="h-4.5 w-4.5" strokeWidth={1.7} aria-hidden="true" />
+            <X className="h-4.5 w-4.5" strokeWidth={1.8} aria-hidden="true" />
           </button>
         </div>
       )}
 
-      {/* Hovered Envelope Preview Pill (Liquid Glass) */}
+      {/* Hovered Envelope Preview Pill (Variant A red pill) */}
       {!recipientLetter && hoveredLetter && hoveredTemplate && (
         <div
           aria-hidden="true"
-          className="lg-floating-chip pointer-events-none flex max-w-[90vw] items-center gap-2 px-4 py-1.5 text-[0.84rem] text-white"
+          className="pill-red pointer-events-none flex max-w-[90vw] items-center gap-2 px-5 py-2 text-[1rem] font-extrabold"
         >
           <span
-            className="relative z-[2] h-2.5 w-2.5 shrink-0 rounded-full border border-white/55 shadow-[0_0_8px_rgba(255,255,255,0.28)]"
+            className="relative z-[2] h-2.5 w-2.5 shrink-0 rounded-full border border-[#A81624]/30"
             style={{ backgroundColor: hoveredTemplate.waxColor }}
           />
-          <span className="relative z-[2] font-semibold truncate">{`Gửi ${hoveredLetter.recipient}`}</span>
-          <span className="relative z-[2] shrink-0 text-white/55">·</span>
-          <span className="relative z-[2] truncate text-white/82">{`từ ${hoveredLetter.sender}`}</span>
+          <span className="relative z-[2] truncate">{`Gửi ${hoveredLetter.recipient}`}</span>
+          <span className="relative z-[2] shrink-0 text-[#A81624]/50">·</span>
+          <span className="relative z-[2] truncate text-[#5E494C]">{`từ ${hoveredLetter.sender}`}</span>
         </div>
       )}
     </div>
