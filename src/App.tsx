@@ -13,16 +13,15 @@ import {
 import type { LetterRecord, TemplateId } from '../shared/letterValidation';
 import { SAMPLE_LETTERS } from './data/sampleLetters';
 import type {
-  ActiveLetterPlacement,
-  BranchAnchor,
-  FlyingLetterState,
+  EnvelopePlacement,
   QualityConfig,
+  TreeEnvelopeItem,
 } from './types/scene';
 import { probeWebGLAndQuality } from './three/gpuTier';
-import { assignLettersToAnchors } from './three/letters/HangingLettersGroup';
 import { fetchLetterBySlug, loadSavedLetters, saveLocalLetter } from './lib/lettersApi';
 import { soundEngine } from './lib/soundEngine';
 import { useReducedMotion } from './hooks/useReducedMotion';
+import { useTreeEnvelopeFlow } from './hooks/useTreeEnvelopeFlow';
 import { HudOverlay, WolloNavbar, type ActiveTab } from './components/HudOverlay';
 import { TabPanels } from './components/TabPanels';
 
@@ -103,6 +102,16 @@ function mergeLetters(saved: LetterRecord[], recipientLetter: LetterRecord | nul
   return Array.from(map.values());
 }
 
+function toTreeEnvelope(letter: LetterRecord, slot: number): TreeEnvelopeItem {
+  return {
+    id: letter.slug,
+    slot,
+    senderName: letter.sender,
+    recipientName: letter.recipient,
+    template: letter.template,
+  };
+}
+
 function SceneLoadingBackdrop() {
   return (
     <div
@@ -147,10 +156,6 @@ export function App() {
   const [recipientBannerDismissed, setRecipientBannerDismissed] = useState(false);
   const [notFoundSlug, setNotFoundSlug] = useState<string | null>(null);
 
-  const [anchors, setAnchors] = useState<BranchAnchor[]>([]);
-  const [hoveredLetter, setHoveredLetter] = useState<LetterRecord | null>(null);
-  const [openingSlug, setOpeningSlug] = useState<string | null>(null);
-  const [focusAnchor, setFocusAnchor] = useState<BranchAnchor | null>(null);
   const [readerLetter, setReaderLetter] = useState<LetterRecord | null>(null);
 
   const [composerOpen, setComposerOpen] = useState(false);
@@ -160,12 +165,11 @@ export function App() {
   const [shareLetter, setShareLetter] = useState<LetterRecord | null>(null);
   const [shareLoaded, setShareLoaded] = useState(false);
   const [readerLoaded, setReaderLoaded] = useState(false);
-  const [flyingLetter, setFlyingLetter] = useState<FlyingLetterState | null>(null);
 
   const [autoRotateEnabled, setAutoRotateEnabled] = useState(true);
   const [audioEnabled, setAudioEnabled] = useState(() => soundEngine.isEnabled());
 
-  const paperTimerRef = useRef<number | null>(null);
+  const pendingFlyLetterRef = useRef<LetterRecord | null>(null);
 
   // Probe WebGL and mount the 3D scene after initial paint
   useEffect(() => {
@@ -199,25 +203,51 @@ export function App() {
     };
   }, []);
 
-  useEffect(() => {
-    return () => {
-      if (paperTimerRef.current !== null) {
-        window.clearTimeout(paperTimerRef.current);
-      }
-    };
-  }, []);
-
   const allLetters = useMemo(
     () => mergeLetters(savedLetters, recipientLetter),
     [savedLetters, recipientLetter],
   );
 
-  const highlightedSlug = recipientLetter?.slug ?? null;
-
-  const placements = useMemo(
-    () => assignLettersToAnchors(allLetters, anchors, highlightedSlug),
-    [allLetters, anchors, highlightedSlug],
+  const lettersBySlug = useMemo(
+    () => new Map(allLetters.map((letter) => [letter.slug, letter])),
+    [allLetters],
   );
+  const lettersBySlugRef = useRef(lettersBySlug);
+  lettersBySlugRef.current = lettersBySlug;
+
+  // Assign legacy 1:1 letters to sequential slots 0..N-1 in order
+  const envelopes = useMemo(
+    () => allLetters.map((letter, slot) => toTreeEnvelope(letter, slot)),
+    [allLetters],
+  );
+
+  const handleOpenComplete = useCallback((envelope: TreeEnvelopeItem) => {
+    const target = lettersBySlugRef.current.get(envelope.id);
+    if (target) {
+      setReaderLetter(target);
+    }
+  }, []);
+
+  const handleFlyComplete = useCallback((envelope: TreeEnvelopeItem) => {
+    const landed =
+      pendingFlyLetterRef.current?.slug === envelope.id
+        ? pendingFlyLetterRef.current
+        : lettersBySlugRef.current.get(envelope.id) ?? null;
+    pendingFlyLetterRef.current = null;
+    if (landed) {
+      setShareLetter(landed);
+    }
+  }, []);
+
+  const envelopeFlow = useTreeEnvelopeFlow({
+    envelopes,
+    isSceneReady: webglStatus === 'ready',
+    reducedMotion,
+    onOpenComplete: handleOpenComplete,
+    onFlyComplete: handleFlyComplete,
+  });
+
+  const highlightedSlug = recipientLetter?.slug ?? null;
 
   // Resolve `/thu/:slug` route on initial load and browser back/forward navigation
   const resolveRoute = useCallback(async (pathname: string) => {
@@ -257,15 +287,15 @@ export function App() {
   // Aim camera at recipient letter when visiting `/thu/:slug`
   const hasAutoFocusedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!recipientLetter || anchors.length === 0) return;
+    if (!recipientLetter || envelopeFlow.anchors.length === 0) return;
     if (hasAutoFocusedRef.current === recipientLetter.slug) return;
     hasAutoFocusedRef.current = recipientLetter.slug;
-    const match = placements.find((p) => p.letter.slug === recipientLetter.slug);
+    const match = envelopeFlow.placements.find((p) => p.envelope.id === recipientLetter.slug);
     if (match) {
       setActiveTab('tree');
-      setFocusAnchor(match.anchor);
+      envelopeFlow.focusSlot(match.envelope.slot);
     }
-  }, [recipientLetter, anchors, placements]);
+  }, [recipientLetter, envelopeFlow.anchors.length, envelopeFlow.placements, envelopeFlow.focusSlot]);
 
   useEffect(() => {
     if (composerOpen) setComposerLoaded(true);
@@ -279,72 +309,44 @@ export function App() {
 
   const isAnyModalOpen = composerOpen || readerLetter !== null || shareLetter !== null;
 
-  const handleAnchorsReady = useCallback((nextAnchors: BranchAnchor[]) => {
-    setAnchors(nextAnchors);
-  }, []);
+  const handleChangeTab = useCallback(
+    (tab: ActiveTab) => {
+      soundEngine.playSoftTap();
+      envelopeFlow.handleHoverChange(null);
+      setActiveTab(tab);
+    },
+    [envelopeFlow.handleHoverChange],
+  );
 
-  const handleChangeTab = useCallback((tab: ActiveTab) => {
-    soundEngine.playSoftTap();
-    setHoveredLetter(null);
-    setActiveTab(tab);
-  }, []);
-
-  const openPlacement = useCallback(
-    (placement: ActiveLetterPlacement) => {
-      if (openingSlug || flyingLetter) return;
-      soundEngine.playBellChime();
-      setHoveredLetter(null);
+  const handleSelectPlacement = useCallback(
+    (placement: EnvelopePlacement) => {
+      if (envelopeFlow.isAnimating) return;
       setActiveTab('tree');
       setComposerOpen(false);
       setShareLetter(null);
-
-      if (webglStatus !== 'ready') {
-        setReaderLetter(placement.letter);
-        return;
-      }
-
-      setFocusAnchor(placement.anchor);
-      setOpeningSlug(placement.letter.slug);
-
-      if (paperTimerRef.current !== null) {
-        window.clearTimeout(paperTimerRef.current);
-      }
-      paperTimerRef.current = window.setTimeout(() => {
-        soundEngine.playPaperSlide();
-      }, 360);
+      envelopeFlow.openEnvelope(placement.envelope);
     },
-    [openingSlug, flyingLetter, webglStatus],
+    [envelopeFlow.isAnimating, envelopeFlow.openEnvelope],
   );
 
   const handleSelectLetterDirect = useCallback(
     (letter: LetterRecord) => {
       soundEngine.playSoftTap();
       setActiveTab('tree');
-      const found = placements.find((p) => p.letter.slug === letter.slug);
+      const found = envelopeFlow.placements.find((p) => p.envelope.id === letter.slug);
       if (found && webglStatus === 'ready') {
-        openPlacement(found);
+        handleSelectPlacement(found);
       } else {
         setReaderLetter(letter);
       }
     },
-    [placements, webglStatus, openPlacement],
-  );
-
-  const handleOpenComplete = useCallback(
-    (slug: string) => {
-      const target = allLetters.find((l) => l.slug === slug);
-      if (target) {
-        setReaderLetter(target);
-      }
-    },
-    [allLetters],
+    [envelopeFlow.placements, webglStatus, handleSelectPlacement],
   );
 
   const handleCloseReader = useCallback(() => {
     setReaderLetter(null);
-    setOpeningSlug(null);
-    setFocusAnchor(null);
-  }, []);
+    envelopeFlow.closeEnvelope();
+  }, [envelopeFlow.closeEnvelope]);
 
   const handleOpenComposer = useCallback((templateId?: TemplateId) => {
     soundEngine.playSoftTap();
@@ -355,16 +357,18 @@ export function App() {
     setComposerOpen(true);
   }, []);
 
-  const handleReply = useCallback((senderName: string) => {
-    soundEngine.playSoftTap();
-    setReaderLetter(null);
-    setOpeningSlug(null);
-    setFocusAnchor(null);
-    setComposerInitialTemplate(undefined);
-    setReplyRecipient(senderName);
-    setActiveTab('tree');
-    setComposerOpen(true);
-  }, []);
+  const handleReply = useCallback(
+    (senderName: string) => {
+      soundEngine.playSoftTap();
+      setReaderLetter(null);
+      envelopeFlow.closeEnvelope();
+      setComposerInitialTemplate(undefined);
+      setReplyRecipient(senderName);
+      setActiveTab('tree');
+      setComposerOpen(true);
+    },
+    [envelopeFlow.closeEnvelope],
+  );
 
   const handleSubmitSuccess = useCallback(
     (letter: LetterRecord) => {
@@ -385,28 +389,11 @@ export function App() {
       }
       hasAutoFocusedRef.current = letter.slug;
 
-      if (webglStatus !== 'ready' || anchors.length === 0) {
-        soundEngine.playSendChime();
-        setShareLetter(letter);
-        return;
-      }
-
-      soundEngine.playSendChime();
-      const targetAnchor = anchors[0];
-      setFocusAnchor(null);
-      setFlyingLetter({
-        letter,
-        targetAnchor,
-        startedAt: performance.now(),
-      });
+      pendingFlyLetterRef.current = letter;
+      envelopeFlow.flyEnvelope(toTreeEnvelope(letter, 0));
     },
-    [webglStatus, anchors],
+    [envelopeFlow.flyEnvelope],
   );
-
-  const handleFlyingLanded = useCallback((letter: LetterRecord) => {
-    setFlyingLetter(null);
-    setShareLetter(letter);
-  }, []);
 
   const handleToggleAudio = useCallback(async () => {
     const next = await soundEngine.toggle();
@@ -420,23 +407,25 @@ export function App() {
 
   const handleFocusRecipientLetter = useCallback(() => {
     if (!recipientLetter) return;
-    const match = placements.find((p) => p.letter.slug === recipientLetter.slug);
+    const match = envelopeFlow.placements.find((p) => p.envelope.id === recipientLetter.slug);
     if (match) {
-      openPlacement(match);
+      handleSelectPlacement(match);
     } else {
       setReaderLetter(recipientLetter);
     }
-  }, [recipientLetter, placements, openPlacement]);
+  }, [recipientLetter, envelopeFlow.placements, handleSelectPlacement]);
 
   const handleContextLost = useCallback(() => {
     setWebglStatus('context-lost');
   }, []);
 
   const handleUserInteract = useCallback(() => {
-    if (!openingSlug && !isAnyModalOpen && activeTab === 'tree') {
-      setFocusAnchor(null);
-    }
-  }, [openingSlug, isAnyModalOpen, activeTab]);
+    envelopeFlow.handleUserInteract(isAnyModalOpen || activeTab !== 'tree');
+  }, [envelopeFlow.handleUserInteract, isAnyModalOpen, activeTab]);
+
+  const hoveredLetter = envelopeFlow.hoveredEnvelope
+    ? lettersBySlug.get(envelopeFlow.hoveredEnvelope.id) ?? null
+    : null;
 
   return (
     <div className="relative h-dvh w-full overflow-hidden bg-[#050914] text-[#241718]">
@@ -460,20 +449,21 @@ export function App() {
                 <Suspense fallback={<SceneLoadingBackdrop />}>
                   <ChristmasScene
                     quality={quality}
-                    letters={allLetters}
-                    highlightedSlug={highlightedSlug}
-                    hoveredSlug={hoveredLetter?.slug ?? null}
-                    openingSlug={openingSlug}
-                    focusAnchor={focusAnchor}
-                    flyingLetter={flyingLetter}
+                    envelopes={envelopes}
+                    hoveredEnvelopeId={envelopeFlow.hoveredEnvelope?.id ?? null}
+                    focusedEnvelopeId={envelopeFlow.focusedEnvelopeId}
+                    openingEnvelopeId={envelopeFlow.openingEnvelopeId}
+                    focusAnchor={envelopeFlow.focusAnchor}
+                    flyingEnvelope={envelopeFlow.flyingEnvelope}
                     autoRotateEnabled={autoRotateEnabled}
                     isModalOpen={isAnyModalOpen || activeTab !== 'tree'}
                     reducedMotion={reducedMotion}
-                    onAnchorsReady={handleAnchorsReady}
-                    onHoverChange={setHoveredLetter}
-                    onSelectPlacement={openPlacement}
-                    onOpenComplete={handleOpenComplete}
-                    onFlyingLanded={handleFlyingLanded}
+                    onAnchorsReady={envelopeFlow.handleAnchorsReady}
+                    onHoverChange={envelopeFlow.handleHoverChange}
+                    onFocusEnvelopeChange={envelopeFlow.handleFocusEnvelopeChange}
+                    onSelectPlacement={handleSelectPlacement}
+                    onOpenComplete={envelopeFlow.handleOpenComplete}
+                    onFlyingLanded={envelopeFlow.handleFlyingLanded}
                     onContextLost={handleContextLost}
                     onUserInteract={handleUserInteract}
                   />
@@ -502,7 +492,7 @@ export function App() {
             <HudOverlay
               hoveredLetter={hoveredLetter}
               recipientLetter={
-                recipientLetter && !recipientBannerDismissed && !flyingLetter
+                recipientLetter && !recipientBannerDismissed && !envelopeFlow.flyingEnvelope
                   ? recipientLetter
                   : null
               }
@@ -523,7 +513,7 @@ export function App() {
         activeTab={activeTab}
         disabled={isAnyModalOpen}
         letters={allLetters}
-        activeSlug={readerLetter?.slug ?? openingSlug}
+        activeSlug={readerLetter?.slug ?? envelopeFlow.openingEnvelopeId}
         highlightedSlug={highlightedSlug}
         onClose={() => setActiveTab('tree')}
         onChangeTab={handleChangeTab}
