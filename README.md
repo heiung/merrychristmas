@@ -254,5 +254,34 @@ Truy vấn đúng một lá thư theo `slug` (`^[A-Za-z0-9_-]{12,32}$`). Header 
 
 ---
 
+## 🧪 Kiểm Thử Tự Động (Unit, Integration & E2E)
+
+Dự án có bộ test tự động ở ba mức, chạy được trực tiếp trên máy dev (Windows/macOS/Linux) mà **không cần bật Docker**, và chạy tự động trên GitHub Actions (`.github/workflows/ci.yml`) cho mọi push lên `feature/tree-wishes` và mọi PR.
+
+| Lệnh | Phạm vi |
+| --- | --- |
+| `npm test` | Chạy toàn bộ **unit** + **integration** tests (Vitest) |
+| `npm run test:unit` | Chỉ chạy unit tests (luật nghiệp vụ thuần trong `tests/unit/`) |
+| `npm run test:integration` | Chỉ chạy integration tests: gọi HTTP thật tới `/api/*` và áp toàn bộ `supabase/migrations/*.sql` lên Postgres nhúng tạo mới (`@electric-sql/pglite`) |
+| `npm run test:e2e` | Chạy E2E bằng Playwright Chromium với WebGL phần mềm (SwiftShader) trên bản dev |
+
+Lần đầu chạy E2E trên máy mới, cài trình duyệt Chromium cho Playwright một lần:
+
+```bash
+npx playwright install chromium
+npm run test:e2e
+```
+
+Kiểm tra nhanh toàn bộ trước khi commit:
+
+```bash
+npm run typecheck
+npm run build
+npm test
+npm run test:e2e
+```
+
+---
+
 ## 📜 Bản Quyền & Ghi Chú
 Dự án được xây dựng cho mục đích học tập & lan tỏa lời chúc mùa Giáng sinh. Không thu thập dữ liệu cá nhân thừa của người dùng (chỉ lưu nội dung thư người dùng chủ động gửi và hash IP tạm thời để chống spam).
