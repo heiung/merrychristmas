@@ -7,6 +7,7 @@ import {
   type CreateTreeFieldName,
   type CreateTreeInput,
   type CreateTreeResponse,
+  type GetMyTreesResponse,
   type GetTreeResponse,
   type TreeSummary,
   type TreeWishEnvelope,
@@ -318,4 +319,64 @@ export async function fetchTree(
   }
 
   return data;
+}
+
+function isValidGetMyTreesResponse(value: unknown): value is GetMyTreesResponse {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Record<string, unknown>;
+  return Array.isArray(candidate.trees) && candidate.trees.every(isValidTreeSummary);
+}
+
+export async function fetchMyTrees(options: FetchTreeOptions = {}): Promise<TreeSummary[]> {
+  let response: Response;
+  try {
+    response = await fetchWithTimeout(
+      '/api/me/trees',
+      {
+        method: 'GET',
+        cache: 'no-store',
+        headers: {
+          Accept: 'application/json',
+        },
+      },
+      options.signal,
+    );
+  } catch (error) {
+    if (options.signal?.aborted) {
+      throw error;
+    }
+    if (error instanceof TreeApiError) {
+      throw error;
+    }
+    throw new TreeApiError(
+      'Không thể kết nối tới máy chủ. Vui lòng kiểm tra mạng và thử lại nhé.',
+      0,
+    );
+  }
+
+  if (!response.ok) {
+    let message = 'Không thể tải danh sách cây thông lúc này. Vui lòng thử lại sau.';
+    try {
+      const errData = (await response.json()) as { error?: unknown };
+      if (typeof errData.error === 'string' && errData.error.trim().length > 0) {
+        message = errData.error.trim();
+      }
+    } catch {
+      // Keep fallback Vietnamese error message
+    }
+    throw new TreeApiError(message, response.status);
+  }
+
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch {
+    throw new TreeApiError('Phản hồi từ máy chủ không hợp lệ. Vui lòng thử lại.', 502);
+  }
+
+  if (!isValidGetMyTreesResponse(data)) {
+    throw new TreeApiError('Dữ liệu danh sách cây trả về không hợp lệ. Vui lòng thử lại.', 502);
+  }
+
+  return data.trees;
 }

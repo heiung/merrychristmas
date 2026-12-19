@@ -36,6 +36,7 @@ export interface SupabaseLikeClient {
       eq(column: string, value: string): {
         maybeSingle(): PromiseLike<PostgrestResultLike<unknown>>;
       };
+      in?(column: string, values: string[]): PromiseLike<PostgrestResultLike<unknown>>;
     };
   };
 }
@@ -212,6 +213,28 @@ export function createSupabaseStore(client: SupabaseLikeClient): ApiStore {
       }
 
       return mapSupabaseTreeRow(data as SupabaseTreeRow);
+    },
+
+    async getTreesBySlugs(slugs: string[]): Promise<StoredTreeRecord[]> {
+      if (slugs.length === 0) {
+        return [];
+      }
+
+      const query = client.from('trees').select(TREE_COLUMNS);
+      if (typeof query.in !== 'function') {
+        throw new Error('Supabase client does not support .in() queries');
+      }
+
+      const { data, error } = await query.in('slug', slugs);
+      if (error) {
+        throw new Error(error.message || 'Failed to read trees');
+      }
+
+      if (!Array.isArray(data)) {
+        return [];
+      }
+
+      return (data as SupabaseTreeRow[]).map(mapSupabaseTreeRow);
     },
   };
 }

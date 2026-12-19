@@ -66,6 +66,8 @@ export interface ApiStore {
   insertTree(params: CreateTreeParams): Promise<InsertTreeResult>;
 
   getTreeBySlug(slug: string): Promise<StoredTreeRecord | null>;
+
+  getTreesBySlugs(slugs: string[]): Promise<StoredTreeRecord[]>;
 }
 
 export function normalizeIsoDate(value: Date | string): string {

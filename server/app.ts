@@ -1,6 +1,7 @@
 import type { AdjustableClock, ServerClock } from './clock';
 import type { ApiStore } from './db/store';
 import { handleCreateLetter, handleGetLetterBySlug } from './handlers/letters';
+import { handleGetMyTrees } from './handlers/myTrees';
 import { handleTestClock } from './handlers/testClock';
 import { handleCreateTree, handleGetTreeBySlug } from './handlers/trees';
 import { jsonResponse, type ApiRequest, type ApiResponse } from './http';
@@ -45,6 +46,12 @@ export function createApiApp(deps: ApiAppDeps): ApiApp {
           clock: deps.clock,
           adjustableClock,
           env,
+        });
+      }
+
+      if (normalizedPath === '/api/me/trees') {
+        return handleGetMyTrees(req, {
+          getStore: deps.getStore,
         });
       }
 
