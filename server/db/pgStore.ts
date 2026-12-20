@@ -211,5 +211,32 @@ export function createPgStore(db: PgQueryable): ApiStore {
       const row = result.rows[0];
       return row ? mapTreeRow(row) : null;
     },
+
+    async getTreesBySlugs(slugs: string[]): Promise<StoredTreeRecord[]> {
+      if (slugs.length === 0) {
+        return [];
+      }
+
+      const result = await db.query<TreeRow>(
+        `
+          SELECT
+            id,
+            slug,
+            owner_name,
+            greeting,
+            to_char(unlock_date, 'YYYY-MM-DD') AS unlock_date,
+            owner_timezone,
+            unlock_at,
+            owner_secret_hash,
+            created_at
+          FROM public.trees
+          WHERE slug = ANY($1::text[])
+          ORDER BY created_at DESC
+        `,
+        [slugs],
+      );
+
+      return result.rows.map(mapTreeRow);
+    },
   };
 }
