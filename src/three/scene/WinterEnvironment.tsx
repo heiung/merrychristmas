@@ -13,6 +13,19 @@ interface WinterEnvironmentProps {
   tier: QualityTier;
 }
 
+const TERRAIN_RADIUS = 145;
+const HORIZON_FOG_COLOR = new THREE.Color().setRGB(
+  0.05,
+  0.104,
+  0.206,
+  THREE.LinearSRGBColorSpace,
+);
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
 const SKY_VERTEX_SHADER = /* glsl */ `
   varying vec3 vWorldDir;
   void main() {
@@ -24,6 +37,7 @@ const SKY_VERTEX_SHADER = /* glsl */ `
 
 const SKY_FRAGMENT_SHADER = /* glsl */ `
   uniform float uTime;
+  uniform vec3 uHorizonColor;
   varying vec3 vWorldDir;
 
   float hash21(vec2 p) {
@@ -49,19 +63,19 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     vec3 dir = normalize(vWorldDir);
     float h = clamp(dir.y, -0.2, 1.0);
 
-    vec3 horizonColor = vec3(0.047, 0.106, 0.208); // deep twilight horizon #0c1b35
-    vec3 midSkyColor = vec3(0.020, 0.051, 0.118);  // velvety midnight navy #050d1e
-    vec3 zenithColor = vec3(0.008, 0.020, 0.047);  // deep starfield sky #02050c
+    vec3 horizonColor = uHorizonColor;            // exact linear match to scene fog
+    vec3 midSkyColor = vec3(0.020, 0.051, 0.118); // velvety midnight navy #050d1e
+    vec3 zenithColor = vec3(0.008, 0.020, 0.047); // deep starfield sky #02050c
 
-    float lowBlend = smoothstep(-0.04, 0.30, h);
+    float lowBlend = smoothstep(0.02, 0.32, h);
     float highBlend = smoothstep(0.24, 0.88, h);
 
     vec3 col = mix(horizonColor, midSkyColor, lowBlend);
     col = mix(col, zenithColor, highBlend);
 
-    // Subtle warm-amber atmospheric haze softly resting on the far horizon behind the tree
-    float horizonGlow = exp(-abs(h - 0.02) * 12.0);
-    col += vec3(0.052, 0.032, 0.018) * horizonGlow * 0.52;
+    // Subtle warm-amber atmospheric haze lifted slightly above the fogged horizon line
+    float horizonGlow = exp(-abs(h - 0.065) * 10.0) * smoothstep(0.0, 0.055, h);
+    col += vec3(0.052, 0.032, 0.018) * horizonGlow * 0.48;
 
     // Very delicate midnight high-altitude icy veil
     float veil = sin(dir.x * 2.4 + dir.z * 1.9 + uTime * 0.02) * 0.5 + 0.5;
@@ -117,25 +131,98 @@ export function getSnowGroundHeight(x: number, z: number): number {
   const driftB = Math.sin(x * 0.56 - z * 0.42) * 0.055;
   const driftMask = Math.min(1, Math.max(0, (r - 1.8) / 3.2));
 
-  // Rising alpine snow hills around the far perimeter grounding the distant pine ring
-  const hillT = Math.max(0, (r - 9.8) / 16.5);
-  const hillWave = 0.72 + 0.28 * Math.sin(Math.atan2(z, x) * 5.0 + 0.8);
-  const rimLift = Math.pow(hillT, 1.55) * 2.15 * hillWave;
+  // Bounded alpine snow hills & rolling outer foothills that melt seamlessly into fog
+  const angle = Math.atan2(z, x);
+  const midHill =
+    smoothstep(10.0, 36.0, r) *
+    2.35 *
+    (0.72 + 0.18 * Math.sin(angle * 5.0 + 0.8) + 0.1 * Math.cos(angle * 3.0 - 0.5));
+  const farFoothills =
+    smoothstep(32.0, 74.0, r) *
+    (1.0 - smoothstep(106.0, 140.0, r)) *
+    2.6 *
+    (0.55 +
+      0.26 * Math.sin(angle * 4.0 + 1.4 + r * 0.032) +
+      0.19 * Math.cos(angle * 7.0 - 0.9 - r * 0.024));
+  const outerDescent = smoothstep(112.0, 145.0, r) * -2.2;
 
-  return baseMound + pathMod + (driftA + driftB) * driftMask + rimLift;
+  return baseMound + pathMod + (driftA + driftB) * driftMask + midHill + farFoothills + outerDescent;
 }
 
-function buildSnowGroundGeometry(segments: number): THREE.BufferGeometry {
-  const plane = new THREE.PlaneGeometry(56, 56, segments, segments);
-  plane.rotateX(-Math.PI / 2);
-  const pos = plane.getAttribute('position');
-  for (let i = 0; i < pos.count; i += 1) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
-    pos.setY(i, getSnowGroundHeight(x, z));
+function buildSnowGroundGeometry(radialSegments: number, ringSegments: number): THREE.BufferGeometry {
+  const vertexCount = 1 + ringSegments * radialSegments;
+  const positions = new Float32Array(vertexCount * 3);
+  const uvs = new Float32Array(vertexCount * 2);
+
+  // Welded center vertex (r = 0)
+  positions[0] = 0;
+  positions[1] = getSnowGroundHeight(0, 0);
+  positions[2] = 0;
+  uvs[0] = 0.5;
+  uvs[1] = 0.5;
+
+  // Non-linear concentric polar rings: dense courtyard foreground, smooth infinite foothills
+  let vIdx = 1;
+  for (let ri = 1; ri <= ringSegments; ri += 1) {
+    const r = TERRAIN_RADIUS * Math.pow(ri / ringSegments, 1.85);
+    for (let s = 0; s < radialSegments; s += 1) {
+      const angle = (s / radialSegments) * Math.PI * 2;
+      const x = r * Math.sin(angle);
+      const z = r * Math.cos(angle);
+      const y = getSnowGroundHeight(x, z);
+
+      positions[vIdx * 3] = x;
+      positions[vIdx * 3 + 1] = y;
+      positions[vIdx * 3 + 2] = z;
+
+      // Planar world-space UVs preserve identical snow ripple scale with zero polar seam
+      uvs[vIdx * 2] = x / 56 + 0.5;
+      uvs[vIdx * 2 + 1] = -z / 56 + 0.5;
+      vIdx += 1;
+    }
   }
-  plane.computeVertexNormals();
-  return plane;
+
+  const indexCount = radialSegments * 3 + (ringSegments - 1) * radialSegments * 6;
+  const indices = new Uint32Array(indexCount);
+  let iIdx = 0;
+
+  // Inner triangle fan (CCW looking down => +Y upward normals)
+  const firstRingStart = 1;
+  for (let s = 0; s < radialSegments; s += 1) {
+    const s1 = (s + 1) % radialSegments;
+    indices[iIdx] = 0;
+    indices[iIdx + 1] = firstRingStart + s;
+    indices[iIdx + 2] = firstRingStart + s1;
+    iIdx += 3;
+  }
+
+  // Welded outer rings
+  for (let ri = 2; ri <= ringSegments; ri += 1) {
+    const prevRing = 1 + (ri - 2) * radialSegments;
+    const curRing = 1 + (ri - 1) * radialSegments;
+    for (let s = 0; s < radialSegments; s += 1) {
+      const s1 = (s + 1) % radialSegments;
+      const a = prevRing + s;
+      const b = prevRing + s1;
+      const c = curRing + s;
+      const d = curRing + s1;
+
+      indices[iIdx] = a;
+      indices[iIdx + 1] = c;
+      indices[iIdx + 2] = d;
+      indices[iIdx + 3] = a;
+      indices[iIdx + 4] = d;
+      indices[iIdx + 5] = b;
+      iIdx += 6;
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(new THREE.BufferAttribute(indices, 1));
+  geo.computeVertexNormals();
+  return geo;
 }
 
 function buildGroundGlowGeometry(): THREE.BufferGeometry {
@@ -255,12 +342,22 @@ if (_ywDistFade > 0.01) {
 }
 
 export function WinterEnvironment({ enableShadows, shadowMapSize, tier }: WinterEnvironmentProps) {
-  const skyUniforms = useMemo(() => ({ uTime: { value: 0 } }), []);
+  const skyUniforms = useMemo(
+    () => ({
+      uTime: { value: 0 },
+      uHorizonColor: { value: HORIZON_FOG_COLOR },
+    }),
+    [],
+  );
   const skyTimeRef = useRef(0);
 
-  const groundSegments = tier === 'low' ? 64 : 96;
+  const radialSegments = tier === 'low' ? 64 : 96;
+  const ringSegments = tier === 'low' ? 42 : 62;
   const snowTextures = useMemo(() => createSnowGroundTextures(), []);
-  const groundGeometry = useMemo(() => buildSnowGroundGeometry(groundSegments), [groundSegments]);
+  const groundGeometry = useMemo(
+    () => buildSnowGroundGeometry(radialSegments, ringSegments),
+    [radialSegments, ringSegments],
+  );
   const groundGlowGeometry = useMemo(() => buildGroundGlowGeometry(), []);
   const groundGlowTexture = useMemo(() => buildGroundGlowTexture(), []);
   const snowDriftGeometry = useMemo(() => {
@@ -364,12 +461,12 @@ export function WinterEnvironment({ enableShadows, shadowMapSize, tier }: Winter
 
   return (
     <group name="winter-environment">
-      {/* Linear fog starts well behind the tree (24..64) so tree & snow yard stay tack-sharp */}
-      <fog attach="fog" args={['#071122', 24, 64]} />
+      {/* Linear fog matches sky horizon color bit-for-bit; 145m polar edge dissolves past fogFar=112 */}
+      <fog attach="fog" args={[HORIZON_FOG_COLOR, 32, 112]} />
 
       {/* Midnight Sky Dome with crisp procedural twinkling stars */}
       <mesh material={skyMaterial} renderOrder={-10}>
-        <sphereGeometry args={[72, 36, 24]} />
+        <sphereGeometry args={[195, 36, 24]} />
       </mesh>
 
       {/* Cool moonlight back-rim directional light with expanded PCF shadow mapping */}

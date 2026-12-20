@@ -490,25 +490,47 @@ export function SnowYardDetails({
   }, []);
 
   const pineData = useMemo(() => {
-    const targetCount = tier === 'low' ? 12 : 22;
+    const innerTarget = tier === 'low' ? 12 : 20;
+    const outerTarget = tier === 'low' ? 10 : 22;
     const rand = seededRand(20261224);
     const items: Array<{ x: number; y: number; z: number; h: number; r: number }> = [];
+
+    // Keep all pines strictly outside max camera orbit radius (~26.15m) so zooming out never clips into a tree
+    // Inner midground pine ring grounding the rolling alpine hills
     let attempts = 0;
-    while (items.length < targetCount && attempts < 200) {
+    while (items.length < innerTarget && attempts < 260) {
       attempts += 1;
       const a = rand() * Math.PI * 2;
-      const radius = 16.5 + rand() * 9.5;
+      const radius = 28.5 + rand() * 11.0;
       const x = Math.sin(a) * radius;
       const z = Math.cos(a) * radius;
-      if (z > 5.0 && Math.abs(x) < 5.5) continue;
-      if (z < -10 && Math.abs(x) < 2.8) continue;
-      const tooClose = items.some((p) => Math.hypot(p.x - x, p.z - z) < 3.1);
+      if (z > 10.0 && Math.abs(x) < 7.0) continue;
+      const tooClose = items.some((p) => Math.hypot(p.x - x, p.z - z) < 4.0);
       if (tooClose) continue;
-      const y = getSnowGroundHeight(x, z) - 0.12;
-      const h = 3.6 + rand() * 2.8;
-      const r = 1.05 + rand() * 0.58;
+      const y = getSnowGroundHeight(x, z) - 0.14;
+      const h = 4.8 + rand() * 2.8;
+      const r = 1.35 + rand() * 0.7;
       items.push({ x, y, z, h, r });
     }
+
+    // Misty outer alpine forest ring fading into horizon fog (shares same 7 InstancedMeshes)
+    attempts = 0;
+    const totalTarget = innerTarget + outerTarget;
+    while (items.length < totalTarget && attempts < 360) {
+      attempts += 1;
+      const a = rand() * Math.PI * 2;
+      const radius = 42.0 + rand() * 26.0;
+      const x = Math.sin(a) * radius;
+      const z = Math.cos(a) * radius;
+      if (z > 10.0 && Math.abs(x) < 8.5) continue;
+      const tooClose = items.some((p) => Math.hypot(p.x - x, p.z - z) < 5.0);
+      if (tooClose) continue;
+      const y = getSnowGroundHeight(x, z) - 0.2;
+      const h = 5.8 + rand() * 3.8;
+      const r = 1.55 + rand() * 0.85;
+      items.push({ x, y, z, h, r });
+    }
+
     return items;
   }, [tier]);
 

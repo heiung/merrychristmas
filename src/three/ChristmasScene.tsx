@@ -169,7 +169,7 @@ export default function ChristmasScene({
         shadows="percentage"
         dpr={quality.dpr}
         frameloop={isTabHidden ? 'never' : shouldPauseLoop ? 'demand' : 'always'}
-        camera={{ fov: 40, near: 0.1, far: 100, position: [0, 3.65, 14.0] }}
+        camera={{ fov: 40, near: 0.1, far: 260, position: [0, 3.65, 14.0] }}
         gl={{
           antialias: quality.multisampling === 0,
           powerPreference: 'default',
