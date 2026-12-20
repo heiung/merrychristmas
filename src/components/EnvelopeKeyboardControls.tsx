@@ -38,6 +38,7 @@ export function EnvelopeKeyboardControls({
             type="button"
             data-envelope-id={envelope.id}
             data-envelope-slot={envelope.slot}
+            data-envelope-unread={envelope.unread ? 'true' : 'false'}
             className="envelope-kbd-btn"
             onClick={() => onSelect(placement)}
             onFocus={() => onFocusChange?.(envelope)}
