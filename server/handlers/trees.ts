@@ -6,9 +6,10 @@ import {
   type GetTreeResponse,
   type TreeSummary,
   type TreeViewerRole,
+  type TreeWishEnvelope,
 } from '../../shared/treeValidation';
 import type { ServerClock } from '../clock';
-import type { ApiStore, StoredTreeRecord } from '../db/store';
+import type { ApiStore, StoredTreeRecord, StoredWishEnvelope } from '../db/store';
 import {
   DEFAULT_MAX_BODY_BYTES,
   jsonResponse,
@@ -191,6 +192,15 @@ export async function handleGetTreeBySlug(
     return jsonResponse(404, { error: 'Không tìm thấy cây thông này.' });
   }
 
+  let storedWishes: StoredWishEnvelope[];
+  try {
+    storedWishes = await store.listWishesForTree(tree.id);
+  } catch {
+    return jsonResponse(500, {
+      error: 'Không thể tải danh sách lời chúc lúc này. Vui lòng thử lại sau.',
+    });
+  }
+
   const candidateSecret = getOwnerSecretForSlug(req, tree.slug);
   const isOwner = isValidOwnerSecret(candidateSecret, tree.ownerSecretHash);
   const viewer: TreeViewerRole = isOwner ? 'owner' : 'guest';
@@ -208,9 +218,18 @@ export async function handleGetTreeBySlug(
   const unlockAtMs = Date.parse(tree.unlockAt);
   const unlocked = Number.isFinite(unlockAtMs) && nowDate.getTime() >= unlockAtMs;
 
+  // Public envelope metadata only — NEVER include wish body or device hash
+  const wishes: TreeWishEnvelope[] = storedWishes.map((wish) => ({
+    id: wish.id,
+    slot: wish.slot,
+    guestName: wish.guestName,
+    template: wish.template,
+    createdAt: wish.createdAt,
+  }));
+
   const body: GetTreeResponse = {
     tree: toPublicTreeSummary(tree),
-    wishes: [],
+    wishes,
     capacity: TREE_LIMITS.capacity,
     viewer,
     unlocked,

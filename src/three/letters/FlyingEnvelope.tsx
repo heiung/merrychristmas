@@ -113,6 +113,24 @@ export function FlyingEnvelope({ flying, reducedMotion, onLanded }: FlyingEnvelo
     }
   }, [flightKey]);
 
+  // In reduced-motion mode, complete landing on a deterministic wall-clock timer
+  // (matching Envelope3D's reduced-motion path so slow/software GPUs never stall landing)
+  useEffect(() => {
+    if (!flying || !reducedMotion || !flightKey) return;
+    if (landedKeyRef.current === flightKey) return;
+
+    const timerId = window.setTimeout(() => {
+      if (landedKeyRef.current !== flightKey) {
+        landedKeyRef.current = flightKey;
+        onLandedRef.current(flying.envelope);
+      }
+    }, Math.round(REDUCED_DURATION_SEC * 1000));
+
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [flying, reducedMotion, flightKey]);
+
   // Shared geometries & trail particle buffer (disposed once on unmount)
   const resources = useMemo(() => {
     const coreGeo = new THREE.BoxGeometry(0.44, 0.3, 0.02);

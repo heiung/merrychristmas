@@ -3,6 +3,7 @@ import type { ApiStore } from './db/store';
 import { handleCreateLetter, handleGetLetterBySlug } from './handlers/letters';
 import { handleTestClock } from './handlers/testClock';
 import { handleCreateTree, handleGetTreeBySlug } from './handlers/trees';
+import { handleCreateWish } from './handlers/wishes';
 import { jsonResponse, type ApiRequest, type ApiResponse } from './http';
 
 export interface ApiAppDeps {
@@ -57,9 +58,17 @@ export function createApiApp(deps: ApiAppDeps): ApiApp {
       }
 
       if (normalizedPath.startsWith('/api/trees/')) {
-        const segment = normalizedPath.slice('/api/trees/'.length);
-        if (!segment.includes('/')) {
-          return handleGetTreeBySlug(req, segment, {
+        const rest = normalizedPath.slice('/api/trees/'.length);
+        const parts = rest.split('/');
+        if (parts.length === 1) {
+          return handleGetTreeBySlug(req, parts[0], {
+            getStore: deps.getStore,
+            clock: deps.clock,
+            env,
+          });
+        }
+        if (parts.length === 2 && parts[1] === 'wishes') {
+          return handleCreateWish(req, parts[0], {
             getStore: deps.getStore,
             clock: deps.clock,
             env,

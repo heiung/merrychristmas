@@ -5,10 +5,13 @@ import {
   type ApiStore,
   type CreateLetterParams,
   type CreateTreeParams,
+  type CreateWishParams,
   type InsertLetterResult,
   type InsertTreeResult,
+  type InsertWishResult,
   type PgQueryable,
   type StoredTreeRecord,
+  type StoredWishEnvelope,
 } from './store';
 
 interface LetterRow {
@@ -30,6 +33,25 @@ interface TreeRow {
   unlock_at: Date | string;
   owner_secret_hash: string;
   created_at: Date | string;
+}
+
+interface InsertWishRpcRow {
+  status: string;
+  id: string | null;
+  slot: number | string | null;
+  guest_name: string | null;
+  template: TemplateId | null;
+  created_at: Date | string | null;
+  device_wish_count: number | string | null;
+}
+
+interface WishEnvelopeRow {
+  id: string;
+  slot: number | string;
+  guest_name: string | null;
+  template: TemplateId;
+  created_at: Date | string;
+  read_at: Date | string | null;
 }
 
 function getPgErrorCode(error: unknown): string | undefined {
@@ -69,6 +91,56 @@ function mapTreeRow(row: TreeRow): StoredTreeRecord {
     ownerSecretHash: row.owner_secret_hash,
     createdAt: normalizeIsoTimestamp(row.created_at),
   };
+}
+
+function mapWishEnvelopeRow(row: WishEnvelopeRow): StoredWishEnvelope {
+  return {
+    id: row.id,
+    slot: Number(row.slot),
+    guestName: row.guest_name,
+    template: row.template,
+    createdAt: normalizeIsoTimestamp(row.created_at),
+    readAt: row.read_at === null ? null : normalizeIsoTimestamp(row.read_at),
+  };
+}
+
+function mapInsertWishRpcRow(row: InsertWishRpcRow | undefined): InsertWishResult {
+  if (!row) {
+    return { ok: false, code: 'db_error' };
+  }
+
+  const deviceWishCount = Number(row.device_wish_count ?? 0);
+
+  if (row.status === 'not_found') {
+    return { ok: false, code: 'not_found', deviceWishCount };
+  }
+  if (row.status === 'tree_full') {
+    return { ok: false, code: 'tree_full', deviceWishCount };
+  }
+  if (row.status === 'device_limit') {
+    return { ok: false, code: 'device_limit', deviceWishCount };
+  }
+  if (
+    row.status === 'ok' &&
+    row.id !== null &&
+    row.slot !== null &&
+    row.template !== null &&
+    row.created_at !== null
+  ) {
+    return {
+      ok: true,
+      wish: {
+        id: row.id,
+        slot: Number(row.slot),
+        guestName: row.guest_name,
+        template: row.template,
+        createdAt: normalizeIsoTimestamp(row.created_at),
+      },
+      deviceWishCount,
+    };
+  }
+
+  return { ok: false, code: 'db_error' };
 }
 
 /**
@@ -210,6 +282,45 @@ export function createPgStore(db: PgQueryable): ApiStore {
 
       const row = result.rows[0];
       return row ? mapTreeRow(row) : null;
+    },
+
+    async insertWish(params: CreateWishParams): Promise<InsertWishResult> {
+      try {
+        const result = await db.query<InsertWishRpcRow>(
+          `
+            SELECT status, id, slot, guest_name, template, created_at, device_wish_count
+            FROM public.insert_wish($1, $2, $3, $4, $5, $6, $7, $8::timestamptz)
+          `,
+          [
+            params.treeSlug,
+            params.guestName,
+            params.body,
+            params.template,
+            params.deviceHash ?? '',
+            params.maxCapacity ?? 14,
+            params.maxPerDevice ?? null,
+            params.createdAt,
+          ],
+        );
+
+        return mapInsertWishRpcRow(result.rows[0]);
+      } catch (error) {
+        return { ok: false, code: 'db_error', cause: error };
+      }
+    },
+
+    async listWishesForTree(treeId: string): Promise<StoredWishEnvelope[]> {
+      const result = await db.query<WishEnvelopeRow>(
+        `
+          SELECT id, slot, guest_name, template, created_at, read_at
+          FROM public.wishes
+          WHERE tree_id = $1
+          ORDER BY slot ASC
+        `,
+        [treeId],
+      );
+
+      return result.rows.map(mapWishEnvelopeRow);
     },
   };
 }

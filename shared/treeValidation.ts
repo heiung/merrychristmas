@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { TemplateId } from './letterValidation';
+import { TEMPLATE_IDS, type TemplateId } from './letterValidation';
 import {
   computeUnlockAtUtc,
   isValidTimeZone,
@@ -10,9 +10,21 @@ export const TREE_LIMITS = {
   ownerNameMin: 1,
   ownerNameMax: 60,
   greetingMax: 300,
+  guestNameMin: 1,
+  guestNameMax: 60,
+  wishBodyMin: 1,
+  wishBodyMax: 5000,
   capacity: 14,
   wishesPerDevice: 2,
 } as const;
+
+/**
+ * Counts Unicode code points so TS validation matches Postgres `char_length()`
+ * identically for Vietnamese diacritics and astral-plane emoji.
+ */
+export function countUnicodeChars(value: string): number {
+  return Array.from(value).length;
+}
 
 export const TREE_SLUG_REGEX = /^[A-Za-z0-9_-]{12,32}$/;
 export const OWNER_SECRET_REGEX = /^[A-Za-z0-9_-]{22,128}$/;
@@ -83,6 +95,35 @@ export type ValidateCreateTreeResult =
       success: false;
       error: string;
       fieldErrors: Partial<Record<CreateTreeFieldName, string[]>>;
+    };
+
+export interface CreateWishInput {
+  guestName?: string | null;
+  anonymous?: boolean;
+  body: string;
+  template: TemplateId;
+}
+
+export interface ValidatedCreateWishInput {
+  guestName: string | null;
+  body: string;
+  template: TemplateId;
+}
+
+export interface CreateWishResponse {
+  wish: TreeWishEnvelope;
+  /** Present when per-device wish tracking is active (Ticket 08). */
+  guestWishesUsed?: number;
+}
+
+export type CreateWishFieldName = 'guestName' | 'body' | 'template';
+
+export type ValidateCreateWishResult =
+  | { success: true; data: ValidatedCreateWishInput }
+  | {
+      success: false;
+      error: string;
+      fieldErrors: Partial<Record<CreateWishFieldName, string[]>>;
     };
 
 /**
@@ -188,5 +229,105 @@ export function validateCreateTreeInput(
       timeZone,
       unlockAt,
     },
+  };
+}
+
+export const createWishSchema = z
+  .object({
+    guestName: z
+      .union([z.string(), z.null()], {
+        errorMap: () => ({ message: 'Tên của bạn không hợp lệ.' }),
+      })
+      .optional(),
+    anonymous: z
+      .boolean({ invalid_type_error: 'Lựa chọn ẩn danh không hợp lệ.' })
+      .optional(),
+    body: z
+      .string({
+        required_error: 'Viết đôi dòng lời chúc trước đã.',
+        invalid_type_error: 'Lời chúc không hợp lệ.',
+      })
+      .transform((value) => sanitizeTreeMultiline(value)),
+    template: z.enum(TEMPLATE_IDS, {
+      errorMap: () => ({
+        message: 'Mẫu giấy không hợp lệ. Vui lòng chọn lại một trong 6 mẫu.',
+      }),
+    }),
+  })
+  .superRefine((data, ctx) => {
+    const isAnonymous =
+      data.anonymous === true ||
+      (data.anonymous === undefined && data.guestName === null);
+
+    if (!isAnonymous) {
+      if (typeof data.guestName !== 'string') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['guestName'],
+          message: 'Nhập tên hoặc chọn ẩn danh nhé.',
+        });
+      } else {
+        const sanitizedName = sanitizeTreeSingleLine(data.guestName);
+        const nameLen = countUnicodeChars(sanitizedName);
+        if (nameLen < TREE_LIMITS.guestNameMin) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['guestName'],
+            message: 'Nhập tên hoặc chọn ẩn danh nhé.',
+          });
+        } else if (nameLen > TREE_LIMITS.guestNameMax) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['guestName'],
+            message: `Tên của bạn tối đa ${TREE_LIMITS.guestNameMax} ký tự.`,
+          });
+        }
+      }
+    }
+
+    const bodyLen = countUnicodeChars(data.body);
+    if (bodyLen < TREE_LIMITS.wishBodyMin) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['body'],
+        message: 'Viết đôi dòng lời chúc trước đã.',
+      });
+    } else if (bodyLen > TREE_LIMITS.wishBodyMax) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['body'],
+        message: `Lời chúc tối đa ${TREE_LIMITS.wishBodyMax} ký tự.`,
+      });
+    }
+  })
+  .transform((data): ValidatedCreateWishInput => {
+    const isAnonymous =
+      data.anonymous === true ||
+      (data.anonymous === undefined && data.guestName === null);
+
+    return {
+      guestName: isAnonymous ? null : sanitizeTreeSingleLine(data.guestName ?? ''),
+      body: data.body,
+      template: data.template,
+    };
+  });
+
+export function validateCreateWishInput(raw: unknown): ValidateCreateWishResult {
+  const parsed = createWishSchema.safeParse(raw);
+  if (!parsed.success) {
+    const fieldErrors = parsed.error.flatten().fieldErrors as Partial<
+      Record<CreateWishFieldName, string[]>
+    >;
+    const firstIssue = parsed.error.issues[0];
+    return {
+      success: false,
+      error: firstIssue?.message ?? 'Thông tin lời chúc chưa hợp lệ.',
+      fieldErrors,
+    };
+  }
+
+  return {
+    success: true,
+    data: parsed.data,
   };
 }

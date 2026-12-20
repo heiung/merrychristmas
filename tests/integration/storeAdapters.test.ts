@@ -310,4 +310,222 @@ describe('server/db storage adapters', () => {
     });
     expect(await supaStore.getTreeBySlug('missingTree_9999')).toBeNull();
   });
+
+  it('inserts wishes atomically and lists public wish envelopes ordered by slot on both PGlite and SupabaseStore', async () => {
+    const handle = await createPgliteStore({ dataDir: 'memory' });
+    handlesToClose.push(handle);
+
+    expect(handle.appliedMigrations).toContain('003_create_wishes.sql');
+
+    const createdTree = await handle.store.insertTree({
+      slug: 'treeWishStore_01',
+      ownerName: 'Duy',
+      greeting: 'Viết lời chúc nhé!',
+      unlockDate: '2026-12-25',
+      ownerTimezone: 'Asia/Ho_Chi_Minh',
+      unlockAt: '2026-12-24T17:00:00.000Z',
+      ownerSecretHash: 'b'.repeat(64),
+      createdAt: '2026-12-20T05:00:00.000Z',
+    });
+    expect(createdTree.ok).toBe(true);
+    if (!createdTree.ok) return;
+
+    const missing = await handle.store.insertWish({
+      treeSlug: 'missingSlug_9999',
+      guestName: 'An',
+      body: 'Không tồn tại',
+      template: 'kraft',
+      createdAt: '2026-12-20T06:00:00.000Z',
+    });
+    expect(missing).toEqual({ ok: false, code: 'not_found', deviceWishCount: 0 });
+
+    const first = await handle.store.insertWish({
+      treeSlug: 'treeWishStore_01',
+      guestName: 'Minh Anh',
+      body: 'Bí mật số 1',
+      template: 'velvet-red',
+      createdAt: '2026-12-20T06:00:00.000Z',
+    });
+    expect(first.ok).toBe(true);
+    if (first.ok) {
+      expect(first.wish.slot).toBe(0);
+      expect(first.wish.guestName).toBe('Minh Anh');
+      expect(first.wish.template).toBe('velvet-red');
+      expect(first.wish.createdAt).toBe('2026-12-20T06:00:00.000Z');
+      expect('body' in first.wish).toBe(false);
+      expect('deviceHash' in first.wish).toBe(false);
+    }
+
+    const second = await handle.store.insertWish({
+      treeSlug: 'treeWishStore_01',
+      guestName: null,
+      body: 'Bí mật số 2',
+      template: 'snowfall',
+      createdAt: '2026-12-20T06:05:00.000Z',
+    });
+    expect(second.ok).toBe(true);
+    if (second.ok) {
+      expect(second.wish.slot).toBe(1);
+      expect(second.wish.guestName).toBeNull();
+    }
+
+    const listed = await handle.store.listWishesForTree(createdTree.tree.id);
+    expect(listed).toHaveLength(2);
+    expect(listed[0]).toMatchObject({
+      slot: 0,
+      guestName: 'Minh Anh',
+      template: 'velvet-red',
+      createdAt: '2026-12-20T06:00:00.000Z',
+      readAt: null,
+    });
+    expect(listed[1]).toMatchObject({
+      slot: 1,
+      guestName: null,
+      template: 'snowfall',
+      createdAt: '2026-12-20T06:05:00.000Z',
+      readAt: null,
+    });
+    expect('body' in listed[0]).toBe(false);
+    expect('deviceHash' in listed[0]).toBe(false);
+
+    // SupabaseStore delegation check for insertWish + listWishesForTree
+    const rpcCalls: Array<{ fn: string; args: Record<string, unknown> }> = [];
+    const selectedColumns: string[] = [];
+    let rpcMode: 'ok' | 'tree_full' | 'device_limit' | 'not_found' = 'ok';
+    const supaWishRow = {
+      id: '22222222-3333-4444-5555-666666666666',
+      slot: 0,
+      guest_name: 'Lan',
+      template: 'forest-green',
+      created_at: '2026-12-20T08:00:00+00:00',
+      read_at: null,
+    };
+
+    const supaClient: SupabaseLikeClient = {
+      rpc: async (fn, args) => {
+        rpcCalls.push({ fn, args });
+        if (rpcMode === 'ok') {
+          return {
+            data: [
+              {
+                status: 'ok',
+                id: supaWishRow.id,
+                slot: supaWishRow.slot,
+                guest_name: supaWishRow.guest_name,
+                template: supaWishRow.template,
+                created_at: supaWishRow.created_at,
+                device_wish_count: 1,
+              },
+            ],
+            error: null,
+          };
+        }
+        return {
+          data: [
+            {
+              status: rpcMode,
+              id: null,
+              slot: null,
+              guest_name: null,
+              template: null,
+              created_at: null,
+              device_wish_count: rpcMode === 'device_limit' ? 2 : 0,
+            },
+          ],
+          error: null,
+        };
+      },
+      from: (table) => {
+        expect(table).toBe('wishes');
+        return {
+          insert: () => ({
+            select: () => ({
+              single: async () => ({ data: null, error: null }),
+            }),
+          }),
+          select: (columns: string) => {
+            selectedColumns.push(columns);
+            return {
+              eq: (_col: string, _value: string) => ({
+                maybeSingle: async () => ({ data: null, error: null }),
+                order: async () => ({ data: [supaWishRow], error: null }),
+              }),
+            };
+          },
+        };
+      },
+    };
+
+    const supaStore = createSupabaseStore(supaClient);
+    const supaInserted = await supaStore.insertWish({
+      treeSlug: 'treeWishStore_01',
+      guestName: 'Lan',
+      body: 'Chúc Giáng sinh!',
+      template: 'forest-green',
+      deviceHash: 'd'.repeat(64),
+      maxCapacity: 14,
+      maxPerDevice: 2,
+      createdAt: '2026-12-20T08:00:00.000Z',
+    });
+    expect(supaInserted).toEqual({
+      ok: true,
+      wish: {
+        id: supaWishRow.id,
+        slot: 0,
+        guestName: 'Lan',
+        template: 'forest-green',
+        createdAt: '2026-12-20T08:00:00.000Z',
+      },
+      deviceWishCount: 1,
+    });
+    expect(rpcCalls[0]).toEqual({
+      fn: 'insert_wish',
+      args: {
+        p_tree_slug: 'treeWishStore_01',
+        p_guest_name: 'Lan',
+        p_body: 'Chúc Giáng sinh!',
+        p_template: 'forest-green',
+        p_device_hash: 'd'.repeat(64),
+        p_max_capacity: 14,
+        p_max_per_device: 2,
+        p_created_at: '2026-12-20T08:00:00.000Z',
+      },
+    });
+
+    rpcMode = 'tree_full';
+    expect(
+      await supaStore.insertWish({
+        treeSlug: 'treeWishStore_01',
+        guestName: null,
+        body: 'Full',
+        template: 'kraft',
+        createdAt: '2026-12-20T08:05:00.000Z',
+      }),
+    ).toEqual({ ok: false, code: 'tree_full', deviceWishCount: 0 });
+
+    rpcMode = 'device_limit';
+    expect(
+      await supaStore.insertWish({
+        treeSlug: 'treeWishStore_01',
+        guestName: null,
+        body: 'Limit',
+        template: 'kraft',
+        createdAt: '2026-12-20T08:06:00.000Z',
+      }),
+    ).toEqual({ ok: false, code: 'device_limit', deviceWishCount: 2 });
+
+    const supaListed = await supaStore.listWishesForTree('11111111-2222-3333-4444-555555555555');
+    expect(selectedColumns[0]).not.toContain('body');
+    expect(selectedColumns[0]).not.toContain('device_hash');
+    expect(supaListed).toEqual([
+      {
+        id: supaWishRow.id,
+        slot: 0,
+        guestName: 'Lan',
+        template: 'forest-green',
+        createdAt: '2026-12-20T08:00:00.000Z',
+        readAt: null,
+      },
+    ]);
+  });
 });
