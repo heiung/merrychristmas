@@ -971,12 +971,31 @@ body,
   }
 }
 
+@keyframes fallback-unread-glow {
+  0%, 100% {
+    box-shadow:
+      0 10px 28px rgba(5, 9, 20, 0.36),
+      0 0 0 2px rgba(255, 225, 132, 0.72),
+      0 0 18px rgba(255, 225, 132, 0.3);
+  }
+  50% {
+    box-shadow:
+      0 14px 34px rgba(196, 30, 46, 0.34),
+      0 0 0 3px rgba(255, 225, 132, 0.95),
+      0 0 28px rgba(255, 225, 132, 0.56);
+  }
+}
+
 .loading-star-pulse {
   animation: gentle-pulse 1.8s ease-in-out infinite;
 }
 
 .holiday-twinkle {
   animation: holiday-twinkle-anim 2.6s ease-in-out infinite;
+}
+
+.fallback-envelope-unread {
+  animation: fallback-unread-glow 1.8s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -987,6 +1006,13 @@ body,
   .holiday-twinkle {
     animation: none;
     opacity: 0.9;
+  }
+  .fallback-envelope-unread {
+    animation: none;
+    box-shadow:
+      0 12px 30px rgba(196, 30, 46, 0.28),
+      0 0 0 2.5px rgba(255, 225, 132, 0.9),
+      0 0 22px rgba(255, 225, 132, 0.45);
   }
 }
 

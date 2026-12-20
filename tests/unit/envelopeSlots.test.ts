@@ -8,6 +8,7 @@ import {
   findAnchorForSlot,
   getEnvelopeButtonLabel,
   getEnvelopeSenderDisplay,
+  orderEnvelopesBySlot,
   placeEnvelopesInSlots,
 } from '../../src/three/letters/envelopeSlots';
 
@@ -159,6 +160,27 @@ describe('envelopeSlots', () => {
     it('returns an empty list when either envelopes or anchors is empty', () => {
       expect(placeEnvelopesInSlots([], makeAnchors(14))).toEqual([]);
       expect(placeEnvelopesInSlots([makeEnvelope({ id: 'a', slot: 0 })], [])).toEqual([]);
+    });
+  });
+
+  describe('orderEnvelopesBySlot', () => {
+    it('returns valid envelopes in deterministic ascending slot order (0..13) without needing 3D anchors', () => {
+      const envelopes: TreeEnvelopeItem[] = [
+        makeEnvelope({ id: 'slot-13', slot: 13 }),
+        makeEnvelope({ id: 'neg', slot: -1 }),
+        makeEnvelope({ id: 'overflow', slot: 14 }),
+        makeEnvelope({ id: 'slot-2-first', slot: 2 }),
+        makeEnvelope({ id: 'slot-2-dup', slot: 2 }),
+        makeEnvelope({ id: 'slot-0', slot: 0 }),
+        makeEnvelope({ id: 'slot-0', slot: 5 }),
+      ];
+
+      const ordered = orderEnvelopesBySlot(envelopes);
+      expect(ordered.map((e) => ({ id: e.id, slot: e.slot }))).toEqual([
+        { id: 'slot-0', slot: 0 },
+        { id: 'slot-2-first', slot: 2 },
+        { id: 'slot-13', slot: 13 },
+      ]);
     });
   });
 

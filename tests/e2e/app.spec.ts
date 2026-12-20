@@ -6,7 +6,7 @@ import {
   MOBILE_VIEWPORT,
 } from './helpers/sessions';
 
-const WEBGL_FALLBACK_TEXT = /chưa hỗ trợ hiển thị 3D WebGL|Ngữ cảnh đồ họa 3D tạm gián đoạn/i;
+const WEBGL_FALLBACK_TEXT = /Chế độ 2D · (Không cần đồ họa 3D|Cảnh 3D tạm gián đoạn)/i;
 
 test.describe('Christmas Tree 3D app (E2E)', () => {
   test('opens home page and renders the 3D tree canvas via software WebGL without fallback', async ({

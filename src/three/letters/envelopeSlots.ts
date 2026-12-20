@@ -33,6 +33,41 @@ export function findAnchorForSlot(
 }
 
 /**
+ * Pure fixed-slot ordering for 2D/accessible views when 3D anchors are absent.
+ * Enforces the same invariants as `placeEnvelopesInSlots`: valid integer slots
+ * in `0..13`, unique IDs and slots (first wins), capped at 14, ascending by slot.
+ */
+export function orderEnvelopesBySlot(
+  envelopes: readonly TreeEnvelopeItem[],
+): TreeEnvelopeItem[] {
+  if (envelopes.length === 0) {
+    return [];
+  }
+
+  const bySlot = new Map<number, TreeEnvelopeItem>();
+  const seenIds = new Set<string>();
+
+  for (let i = 0; i < envelopes.length; i += 1) {
+    const envelope = envelopes[i];
+    if (seenIds.has(envelope.id)) {
+      continue;
+    }
+
+    const validSlot = normalizeValidSlot(envelope.slot);
+    if (validSlot === null || bySlot.has(validSlot)) {
+      continue;
+    }
+
+    seenIds.add(envelope.id);
+    bySlot.set(validSlot, envelope);
+  }
+
+  return Array.from(bySlot.entries())
+    .sort(([slotA], [slotB]) => slotA - slotB)
+    .map(([, envelope]) => envelope);
+}
+
+/**
  * Pure fixed-slot placement mapping each envelope strictly to `anchors` matching `envelope.slot` (0..13).
  * - Never shifts an existing envelope's branch when new envelopes arrive.
  * - Ignores out-of-range/non-integer slots, missing anchors, duplicate slots (first wins), and duplicate IDs.
