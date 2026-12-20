@@ -1,5 +1,7 @@
 import { z } from 'zod';
-import { TEMPLATE_IDS, type TemplateId } from './letterValidation';
+import { isValidTemplateId, TEMPLATE_IDS, type TemplateId } from './templates';
+
+export { isValidTemplateId, TEMPLATE_IDS, type TemplateId };
 import {
   computeUnlockAtUtc,
   isValidTimeZone,

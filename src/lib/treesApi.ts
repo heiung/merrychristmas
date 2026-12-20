@@ -1,4 +1,4 @@
-import { isValidTemplateId } from '../../shared/letterValidation';
+import { isValidTemplateId } from '../../shared/templates';
 import {
   OWNER_SECRET_REGEX,
   TREE_LIMITS,
@@ -21,7 +21,6 @@ import {
 } from '../../shared/treeValidation';
 
 const REQUEST_TIMEOUT_MS = 12_000;
-const BASE_PREFIX = (import.meta.env?.BASE_URL || '/').replace(/\/+$/, '');
 
 export type TreeApiFieldName = CreateTreeFieldName | CreateWishFieldName;
 
@@ -52,7 +51,7 @@ function getOrigin(explicitOrigin?: string): string {
 }
 
 export function buildTreePath(slug: string): string {
-  return `${BASE_PREFIX}/cay/${encodeURIComponent(slug)}`;
+  return `/cay/${encodeURIComponent(slug)}`;
 }
 
 export function buildInviteUrl(slug: string, origin?: string): string {

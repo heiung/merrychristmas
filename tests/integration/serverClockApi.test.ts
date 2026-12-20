@@ -88,20 +88,20 @@ describe('Injectable server clock HTTP API & production lock', () => {
     const afterWait = (await afterWaitRes.json()) as { serverNow: string; offsetMs: number };
     expect(Date.parse(afterWait.serverNow)).toBeGreaterThan(firstShiftedMs + 50);
 
-    // Creating a letter uses the shifted server clock
-    const letterRes = await fetch(`${devServer.baseUrl}/api/letters`, {
+    // Creating a Tree uses the shifted server clock (2027-12-25 -> unlock 2028-12-25 is valid)
+    const treeRes = await fetch(`${devServer.baseUrl}/api/trees`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        recipient: 'Minh Anh',
-        sender: 'Bảo Khang',
-        template: 'snowfall',
-        body: 'Giáng sinh 2027!',
+        ownerName: 'Minh Anh',
+        greeting: 'Giáng sinh 2027!',
+        unlockDate: '2028-12-25',
+        timeZone: 'UTC',
       }),
     });
-    expect(letterRes.status).toBe(201);
-    const letterData = (await letterRes.json()) as { letter: { created_at: string } };
-    expect(letterData.letter.created_at.startsWith('2027-12-25T')).toBe(true);
+    expect(treeRes.status).toBe(201);
+    const treeData = (await treeRes.json()) as { tree: { createdAt: string } };
+    expect(treeData.tree.createdAt.startsWith('2027-12-25T')).toBe(true);
 
     // Advance by another 60s
     const advanceRes = await fetch(`${devServer.baseUrl}/api/__test/clock`, {
@@ -176,7 +176,8 @@ describe('Injectable server clock HTTP API & production lock', () => {
 
       // Forged time headers cannot shift the server clock either
       const beforeRealMs = Date.now();
-      const createRes = await fetch(`${srv.baseUrl}/api/letters`, {
+      const tomorrowUtc = new Date(beforeRealMs + 2 * 86_400_000).toISOString().slice(0, 10);
+      const createRes = await fetch(`${srv.baseUrl}/api/trees`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -186,17 +187,17 @@ describe('Injectable server clock HTTP API & production lock', () => {
           'X-Mock-Time': '2030-12-25T00:00:00.000Z',
         },
         body: JSON.stringify({
-          recipient: 'Minh Anh',
-          sender: 'Bảo Khang',
-          template: 'kraft',
-          body: 'Kiểm tra bảo vệ đồng hồ production.',
+          ownerName: 'Minh Anh',
+          greeting: 'Kiểm tra bảo vệ đồng hồ production.',
+          unlockDate: tomorrowUtc,
+          timeZone: 'UTC',
         }),
       });
       const afterRealMs = Date.now();
 
       expect(createRes.status).toBe(201);
-      const data = (await createRes.json()) as { letter: { created_at: string } };
-      const createdMs = Date.parse(data.letter.created_at);
+      const data = (await createRes.json()) as { tree: { createdAt: string } };
+      const createdMs = Date.parse(data.tree.createdAt);
       expect(createdMs).toBeGreaterThanOrEqual(beforeRealMs - 2000);
       expect(createdMs).toBeLessThanOrEqual(afterRealMs + 2000);
     }

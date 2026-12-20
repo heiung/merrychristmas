@@ -1,4 +1,4 @@
-import type { TemplateId } from '../../shared/letterValidation';
+import type { TemplateId } from '../../shared/templates';
 
 const assetUrl = (relativePath: string): string =>
   `${import.meta.env.BASE_URL}${relativePath.replace(/^\/+/, '')}`;

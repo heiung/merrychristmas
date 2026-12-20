@@ -1,15 +1,18 @@
 import { useMemo } from 'react';
-import type { LetterRecord } from '../../shared/letterValidation';
+import type { TemplateId } from '../../shared/templates';
 import { LETTER_TEMPLATES } from '../data/templates';
 import { ANONYMOUS_SENDER_LABEL } from '../types/scene';
 
+export interface StationeryCardContent {
+  sender: string | null;
+  recipient: string;
+  body: string;
+  template: TemplateId;
+  created_at: string;
+}
+
 export interface LetterStationeryCardProps {
-  letter: Omit<
-    Pick<LetterRecord, 'sender' | 'recipient' | 'body' | 'template' | 'created_at'>,
-    'sender'
-  > & {
-    sender: string | null;
-  };
+  letter: StationeryCardContent;
   compact?: boolean;
   className?: string;
 }

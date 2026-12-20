@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Lock } from 'lucide-react';
-import type { TemplateId } from '../../shared/letterValidation';
+import type { TemplateId } from '../../shared/templates';
 import {
   countUnicodeChars,
   TREE_LIMITS,

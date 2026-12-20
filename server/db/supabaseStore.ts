@@ -1,13 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
-import type { LetterRecord, TemplateId } from '../../shared/letterValidation';
+import type { TemplateId } from '../../shared/templates';
 import {
   normalizeIsoDate,
   normalizeIsoTimestamp,
   type ApiStore,
-  type CreateLetterParams,
   type CreateTreeParams,
   type CreateWishParams,
-  type InsertLetterResult,
   type InsertTreeResult,
   type InsertWishResult,
   type StoredTreeRecord,
@@ -66,15 +64,6 @@ export interface SupabaseLikeClient {
   };
 }
 
-interface SupabaseLetterRow {
-  slug: string;
-  sender: string;
-  recipient: string;
-  body: string;
-  template: TemplateId;
-  created_at: string;
-}
-
 interface SupabaseTreeRow {
   id: string;
   slug: string;
@@ -115,17 +104,6 @@ const TREE_COLUMNS =
   'id, slug, owner_name, greeting, unlock_date, owner_timezone, unlock_at, owner_secret_hash, created_at';
 const WISH_ENVELOPE_COLUMNS = 'id, slot, guest_name, template, created_at, read_at';
 const WISH_FULL_COLUMNS = 'id, slot, guest_name, body, template, created_at, read_at';
-
-function mapSupabaseLetterRow(row: SupabaseLetterRow): LetterRecord {
-  return {
-    slug: row.slug,
-    sender: row.sender,
-    recipient: row.recipient,
-    body: row.body,
-    template: row.template,
-    created_at: normalizeIsoTimestamp(row.created_at),
-  };
-}
 
 function mapSupabaseTreeRow(row: SupabaseTreeRow): StoredTreeRecord {
   return {
@@ -226,55 +204,6 @@ export function createSupabaseStore(client: SupabaseLikeClient): ApiStore {
       }
 
       return data !== false;
-    },
-
-    async insertLetter(params: CreateLetterParams): Promise<InsertLetterResult> {
-      const { data, error } = await client
-        .from('letters')
-        .insert({
-          slug: params.slug,
-          sender: params.sender,
-          recipient: params.recipient,
-          body: params.body,
-          template: params.template,
-          created_at: params.createdAt,
-        })
-        .select('slug, sender, recipient, body, template, created_at')
-        .single();
-
-      if (error) {
-        if (error.code === '23505') {
-          return { ok: false, code: 'duplicate_slug', cause: error };
-        }
-        return { ok: false, code: 'db_error', cause: error };
-      }
-
-      if (!data) {
-        return { ok: false, code: 'db_error' };
-      }
-
-      return {
-        ok: true,
-        letter: mapSupabaseLetterRow(data as SupabaseLetterRow),
-      };
-    },
-
-    async getLetterBySlug(slug: string): Promise<LetterRecord | null> {
-      const { data, error } = await client
-        .from('letters')
-        .select('slug, sender, recipient, body, template, created_at')
-        .eq('slug', slug)
-        .maybeSingle();
-
-      if (error) {
-        throw new Error(error.message || 'Failed to read letter');
-      }
-
-      if (!data) {
-        return null;
-      }
-
-      return mapSupabaseLetterRow(data as SupabaseLetterRow);
     },
 
     async insertTree(params: CreateTreeParams): Promise<InsertTreeResult> {

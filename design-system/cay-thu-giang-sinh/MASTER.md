@@ -70,7 +70,6 @@ https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,SOFT,wght@0,9..144,5
 - `.btn-crimson`: Nút chính gradient đỏ `#D62638 → #B91929`, chữ trắng, phản hồi nhấn `scale(0.97)`.
 - `.btn-outline`: Nút phụ nền trắng, chữ `#A81624`, viền `#E6B4BA`, hover `#FFF2F3`.
 - `.pill-red`: Viên nhãn đỏ nền `#FFFDF9/96`, chữ `#B91929`, dùng cho đếm ngược / `"Cây đã mở"` / chip hover / toast.
-- `.lg-crimson-pill`: Viên nút đỏ hiệu ứng Liquid Glass dùng trên thanh kính nổi.
 - `.field-input`: Ô nhập 17px (`min-height: 48px`), viền `#E7D5D8`, focus `#C41E2E`.
 - `.field-label`: Nhãn trường 16px đậm (`#A81624`).
 - `.eyebrow-pill`: Nhãn phụ nền `#FFF0F1`, viền `#F2C2C7`, chữ `#C41E2E`.

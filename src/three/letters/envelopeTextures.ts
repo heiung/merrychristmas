@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { LETTER_TEMPLATES, type LetterTemplate } from '../../data/templates';
 import { waitForPrimaryFonts } from '../../lib/fontLoader';
-import type { TemplateId } from '../../../shared/letterValidation';
+import type { TemplateId } from '../../../shared/templates';
 import { getEnvelopeSenderDisplay } from './envelopeSlots';
 
 const ENV_W = 768;

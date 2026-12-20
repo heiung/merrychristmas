@@ -31,182 +31,97 @@ describe('server/db storage adapters', () => {
     }
   });
 
-  it('inserts, reads, enforces unique slugs, and runs SQL rate limits on in-memory PGlite', async () => {
+  it('runs SQL rate limits on in-memory PGlite and delegates rate-limit RPC cleanly in createSupabaseStore', async () => {
     const handle = await createPgliteStore({ dataDir: 'memory' });
     handlesToClose.push(handle);
 
     expect(handle.appliedMigrations).toContain('001_create_letters.sql');
-
-    const createdAt = '2026-12-20T12:34:56.000Z';
-    const inserted = await handle.store.insertLetter({
-      slug: 'storeTestSlug_01',
-      sender: 'Bảo Khang',
-      recipient: 'Minh Anh',
-      body: 'Chúc Giáng sinh an lành!',
-      template: 'velvet-red',
-      createdAt,
-    });
-
-    expect(inserted).toEqual({
-      ok: true,
-      letter: {
-        slug: 'storeTestSlug_01',
-        sender: 'Bảo Khang',
-        recipient: 'Minh Anh',
-        body: 'Chúc Giáng sinh an lành!',
-        template: 'velvet-red',
-        created_at: createdAt,
-      },
-    });
-
-    const duplicate = await handle.store.insertLetter({
-      slug: 'storeTestSlug_01',
-      sender: 'Lan',
-      recipient: 'Hùng',
-      body: 'Trùng slug',
-      template: 'kraft',
-      createdAt,
-    });
-    expect(duplicate.ok).toBe(false);
-    if (!duplicate.ok) {
-      expect(duplicate.code).toBe('duplicate_slug');
-    }
-
-    const fetched = await handle.store.getLetterBySlug('storeTestSlug_01');
-    expect(fetched).toEqual(inserted.ok ? inserted.letter : null);
-    expect(await handle.store.getLetterBySlug('nonexistentSlug99')).toBeNull();
+    expect(handle.appliedMigrations).toContain('002_create_trees.sql');
+    expect(handle.appliedMigrations).toContain('003_create_wishes.sql');
+    expect(handle.appliedMigrations).toContain('004_drop_legacy_letters.sql');
 
     const keyHash = 'f'.repeat(64);
     expect(await handle.store.checkAndIncrementRateLimit(keyHash, 2, 900)).toBe(true);
     expect(await handle.store.checkAndIncrementRateLimit(keyHash, 2, 900)).toBe(true);
     expect(await handle.store.checkAndIncrementRateLimit(keyHash, 2, 900)).toBe(false);
-  });
 
-  it('persists data across restarts on a local PGlite dataDir without re-running applied migrations', async () => {
-    const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'christmas-tree-pglite-'));
-    tempDirsToRemove.push(tempDir);
-    const dataDir = path.join(tempDir, '.pglite-dev');
-
-    const first = await createPgliteStore({ dataDir });
-    expect(first.appliedMigrations).toContain('001_create_letters.sql');
-    await first.store.insertLetter({
-      slug: 'persistSlug_1234',
-      sender: 'An',
-      recipient: 'Bình',
-      body: 'Lưu bền vững trên đĩa!',
-      template: 'forest-green',
-      createdAt: '2026-12-20T09:00:00.000Z',
-    });
-    await first.close();
-
-    const second = await createPgliteStore({ dataDir });
-    handlesToClose.push(second);
-    expect(second.appliedMigrations).toContain('001_create_letters.sql');
-
-    const persisted = await second.store.getLetterBySlug('persistSlug_1234');
-    expect(persisted).toEqual({
-      slug: 'persistSlug_1234',
-      sender: 'An',
-      recipient: 'Bình',
-      body: 'Lưu bền vững trên đĩa!',
-      template: 'forest-green',
-      created_at: '2026-12-20T09:00:00.000Z',
-    });
-  });
-
-  it('returns null from createSupabaseStoreFromEnv when required env vars are missing', () => {
-    expect(createSupabaseStoreFromEnv({})).toBeNull();
-    expect(createSupabaseStoreFromEnv({ SUPABASE_URL: 'https://x.supabase.co' })).toBeNull();
-    expect(createSupabaseStoreFromEnv({ SUPABASE_SERVICE_ROLE_KEY: 'secret' })).toBeNull();
-  });
-
-  it('delegates SQL/RPC operations cleanly in createSupabaseStore and normalizes timestamps & 23505 collisions', async () => {
     const rpcCalls: Array<{ fn: string; args: Record<string, unknown> }> = [];
-    let insertShouldCollide = false;
-    const storedRow = {
-      slug: 'supaSlug_1234567',
-      sender: 'Bảo Khang',
-      recipient: 'Minh Anh',
-      body: 'Chúc Giáng sinh!',
-      template: 'ivory-gold',
-      created_at: '2026-12-20T12:00:00+00:00',
-    };
-
     const fakeClient: SupabaseLikeClient = {
       rpc: async (fn, args) => {
         rpcCalls.push({ fn, args });
         return { data: true, error: null };
       },
-      from: (table) => {
-        expect(table).toBe('letters');
-        return {
-          insert: () => ({
-            select: () => ({
-              single: async () =>
-                insertShouldCollide
-                  ? { data: null, error: { code: '23505', message: 'duplicate key' } }
-                  : { data: storedRow, error: null },
-            }),
-          }),
-          select: () => ({
-            eq: (_col: string, value: string) => ({
-              maybeSingle: async () =>
-                value === storedRow.slug
-                  ? { data: storedRow, error: null }
-                  : { data: null, error: null },
-            }),
-          }),
-        };
+      from: () => {
+        throw new Error('Unexpected table call during rate-limit RPC test');
       },
     };
 
-    const store = createSupabaseStore(fakeClient);
-
-    expect(await store.checkAndIncrementRateLimit('a'.repeat(64), 10, 900)).toBe(true);
+    const supaStore = createSupabaseStore(fakeClient);
+    expect(await supaStore.checkAndIncrementRateLimit('a'.repeat(64), 10, 900)).toBe(true);
     expect(rpcCalls).toEqual([
       {
         fn: 'check_and_increment_rate_limit',
         args: { p_key_hash: 'a'.repeat(64), p_limit: 10, p_window_seconds: 900 },
       },
     ]);
+  });
 
-    const inserted = await store.insertLetter({
-      slug: storedRow.slug,
-      sender: storedRow.sender,
-      recipient: storedRow.recipient,
-      body: storedRow.body,
-      template: 'ivory-gold',
-      createdAt: '2026-12-20T12:00:00.000Z',
-    });
-    expect(inserted).toEqual({
-      ok: true,
-      letter: {
-        ...storedRow,
-        template: 'ivory-gold',
-        created_at: '2026-12-20T12:00:00.000Z',
-      },
-    });
+  it('persists trees and wishes across restarts on a local PGlite dataDir without re-running applied migrations', async () => {
+    const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'christmas-tree-pglite-'));
+    tempDirsToRemove.push(tempDir);
+    const dataDir = path.join(tempDir, '.pglite-dev');
 
-    insertShouldCollide = true;
-    const collision = await store.insertLetter({
-      slug: storedRow.slug,
-      sender: storedRow.sender,
-      recipient: storedRow.recipient,
-      body: storedRow.body,
-      template: 'ivory-gold',
-      createdAt: '2026-12-20T12:00:00.000Z',
+    const treeInput = {
+      slug: 'persistTree_1234',
+      ownerName: 'Minh Anh',
+      greeting: 'Lưu bền vững trên đĩa!',
+      unlockDate: '2026-12-25',
+      ownerTimezone: 'Asia/Ho_Chi_Minh',
+      unlockAt: '2026-12-24T17:00:00.000Z',
+      ownerSecretHash: 'e'.repeat(64),
+      createdAt: '2026-12-20T09:00:00.000Z',
+    };
+
+    const first = await createPgliteStore({ dataDir });
+    expect(first.appliedMigrations).toContain('004_drop_legacy_letters.sql');
+    const createdTree = await first.store.insertTree(treeInput);
+    expect(createdTree.ok).toBe(true);
+    const createdWish = await first.store.insertWish({
+      treeSlug: treeInput.slug,
+      guestName: 'Bảo Khang',
+      body: 'Chúc Giáng sinh ấm áp!',
+      template: 'forest-green',
+      deviceHash: 'f'.repeat(64),
+      maxPerDevice: 2,
+      createdAt: '2026-12-20T09:05:00.000Z',
     });
-    expect(collision.ok).toBe(false);
-    if (!collision.ok) {
-      expect(collision.code).toBe('duplicate_slug');
+    expect(createdWish.ok).toBe(true);
+    await first.close();
+
+    const second = await createPgliteStore({ dataDir });
+    handlesToClose.push(second);
+    expect(second.appliedMigrations).toContain('004_drop_legacy_letters.sql');
+
+    const persistedTree = await second.store.getTreeBySlug(treeInput.slug);
+    expect(persistedTree).toEqual(createdTree.ok ? createdTree.tree : null);
+
+    if (persistedTree) {
+      const persistedWishes = await second.store.listWishesForTree(persistedTree.id);
+      expect(persistedWishes).toHaveLength(1);
+      expect(persistedWishes[0]).toMatchObject({
+        slot: 0,
+        guestName: 'Bảo Khang',
+        template: 'forest-green',
+        createdAt: '2026-12-20T09:05:00.000Z',
+        readAt: null,
+      });
     }
+  });
 
-    expect(await store.getLetterBySlug(storedRow.slug)).toEqual({
-      ...storedRow,
-      template: 'ivory-gold',
-      created_at: '2026-12-20T12:00:00.000Z',
-    });
-    expect(await store.getLetterBySlug('missingSlug12345')).toBeNull();
+  it('returns null from createSupabaseStoreFromEnv when required env vars are missing', () => {
+    expect(createSupabaseStoreFromEnv({})).toBeNull();
+    expect(createSupabaseStoreFromEnv({ SUPABASE_URL: 'https://x.supabase.co' })).toBeNull();
+    expect(createSupabaseStoreFromEnv({ SUPABASE_SERVICE_ROLE_KEY: 'secret' })).toBeNull();
   });
 
   it('inserts, reads, and enforces unique slugs for trees on both PGlite and SupabaseStore', async () => {
