@@ -156,7 +156,12 @@ export function NoWebGLFallback({
       <div
         data-testid="no-webgl-fallback"
         data-fallback-reason={reason}
-        className="winter-backdrop relative flex h-full w-full flex-col items-center justify-start overflow-hidden px-4 pt-[max(4.75rem,calc(env(safe-area-inset-top,0px)+4rem))] pb-[18rem] text-[#F5F7FA] sm:justify-center sm:pt-16 sm:pb-[16rem]"
+        className={`winter-backdrop relative flex h-full w-full flex-col items-center justify-start overflow-hidden px-4 pb-[18rem] text-[#F5F7FA] sm:justify-center sm:pb-[16rem] ${
+          // Tree mode reserves room for the Owner status pill (header + pill) on notched phones
+          mode === 'tree'
+            ? 'pt-[max(8.5rem,calc(env(safe-area-inset-top,0px)+7.5rem))] sm:pt-[6rem]'
+            : 'pt-[max(4.75rem,calc(env(safe-area-inset-top,0px)+4rem))] sm:pt-16'
+        }`}
       >
         <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#F2C6CB]/35 bg-[#122038]/80 px-4 py-1.5 text-[1rem] font-bold text-[#F5F7FA] shadow-[0_8px_24px_rgba(5,9,20,0.38)] backdrop-blur-sm">
           <TreePine className="h-4 w-4 shrink-0 text-[#FFE184]" aria-hidden="true" />
@@ -174,7 +179,7 @@ export function NoWebGLFallback({
     <div
       data-testid="no-webgl-fallback"
       data-fallback-reason={reason}
-      className="winter-backdrop scroll-contain relative h-full w-full overflow-y-auto px-4 pt-[8.5rem] pb-[20rem] text-[#F5F7FA] sm:px-6 sm:pt-[6rem] sm:pb-[19rem]"
+      className="winter-backdrop scroll-contain relative h-full w-full overflow-y-auto px-4 pt-[max(8.5rem,calc(env(safe-area-inset-top,0px)+7.5rem))] pb-[20rem] text-[#F5F7FA] sm:px-6 sm:pt-[6rem] sm:pb-[19rem]"
     >
       <div className="mx-auto flex w-full max-w-[780px] flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2 px-1">

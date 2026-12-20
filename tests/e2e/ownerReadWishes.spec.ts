@@ -120,7 +120,7 @@ test.describe('Owner reads Wishes from Unlock time onward (Ticket 09)', () => {
       await expect(readerDialog.getByRole('button', { name: /chia sẻ|sao chép/i })).toHaveCount(0);
 
       // Round close button >= 44px touch target
-      const closeBtn = readerDialog.getByRole('button', { name: 'Đóng thư' });
+      const closeBtn = readerDialog.getByRole('button', { name: 'Đóng lời chúc' });
       await expect(closeBtn).toBeVisible();
       const closeBox = await closeBtn.boundingBox();
       expect(closeBox).not.toBeNull();
@@ -385,7 +385,7 @@ test.describe('Owner reads Wishes from Unlock time onward (Ticket 09)', () => {
       const dialog1 = page1.getByRole('dialog');
       await expect(dialog1).toBeVisible({ timeout: 15_000 });
       await expect(dialog1).toContainText('Lời chúc số 1 cho Quốc Bảo!');
-      await dialog1.getByRole('button', { name: 'Đóng thư' }).click();
+      await dialog1.getByRole('button', { name: 'Đóng lời chúc' }).click();
       await expect(dialog1).toHaveCount(0);
       await expect(
         page1.getByText('✨ 1 thư chưa đọc đang nhấp nháy. Chạm vào phong bì để đọc.'),
@@ -425,7 +425,7 @@ test.describe('Owner reads Wishes from Unlock time onward (Ticket 09)', () => {
       const dialog2 = page2.getByRole('dialog');
       await expect(dialog2).toBeVisible({ timeout: 15_000 });
       await expect(dialog2).toContainText('Lời chúc số 2 cho Quốc Bảo!');
-      await dialog2.getByRole('button', { name: 'Đóng thư' }).click();
+      await dialog2.getByRole('button', { name: 'Đóng lời chúc' }).click();
       await expect(dialog2).toHaveCount(0);
       await expect(page2.getByText('Bạn đã đọc hết rồi 💛')).toBeVisible();
 

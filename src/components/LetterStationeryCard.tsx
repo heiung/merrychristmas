@@ -71,7 +71,7 @@ export function LetterStationeryCard({
 
   // Keep full-size reading body strictly >= 16px (Lora 1.04rem); long letters scroll cleanly
   const bodySizeClass = compact
-    ? 'text-[0.92rem] leading-[1.58] font-medium'
+    ? 'text-[1rem] leading-[1.58] font-medium'
     : template.bodyFontClass;
 
   return (
@@ -160,7 +160,7 @@ export function LetterStationeryCard({
           >
             <p
               className={`font-display font-bold break-words max-w-full ${
-                compact ? 'text-[0.92rem] leading-tight' : 'text-[1.08rem] sm:text-[1.18rem] leading-tight'
+                compact ? 'text-[1rem] leading-tight' : 'text-[1.08rem] sm:text-[1.18rem] leading-tight'
               }`}
               style={{
                 color: template.inkColor,
@@ -172,7 +172,7 @@ export function LetterStationeryCard({
             <time
               dateTime={Number.isNaN(Date.parse(letter.created_at)) ? undefined : letter.created_at}
               className={`font-sans font-bold tabular-nums mt-0.5 ${
-                compact ? 'text-[0.8rem]' : 'text-[0.875rem]'
+                'text-[1rem]'
               }`}
               style={{
                 color: template.inkMuted,

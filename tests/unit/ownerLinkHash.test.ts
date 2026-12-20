@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildCleanUrlWithoutOwnerHash,
   extractOwnerSecretFromHash,
+  parseOwnerLinkHash,
 } from '../../src/lib/ownerLinkHash';
 import { claimTreeOwnership, TreeApiError } from '../../src/lib/treesApi';
 
@@ -37,6 +38,35 @@ describe('src/lib/ownerLinkHash', () => {
 
     it('falls back to raw trimmed value instead of throwing on malformed percent-encoding', () => {
       expect(extractOwnerSecretFromHash('#chu-cay=%E0%A4%A')).toBe('%E0%A4%A');
+    });
+  });
+
+  describe('parseOwnerLinkHash', () => {
+    it('distinguishes absent #chu-cay from present-but-empty #chu-cay= and valid secrets', () => {
+      expect(parseOwnerLinkHash('')).toEqual({ present: false, secret: null });
+      expect(parseOwnerLinkHash('#')).toEqual({ present: false, secret: null });
+      expect(parseOwnerLinkHash('#section-top')).toEqual({ present: false, secret: null });
+      expect(parseOwnerLinkHash('#chu-cay-khac=secret123')).toEqual({
+        present: false,
+        secret: null,
+      });
+
+      expect(parseOwnerLinkHash('#chu-cay=')).toEqual({ present: true, secret: null });
+      expect(parseOwnerLinkHash('#chu-cay')).toEqual({ present: true, secret: null });
+      expect(parseOwnerLinkHash('#chu-cay=%20%20')).toEqual({ present: true, secret: null });
+      expect(parseOwnerLinkHash('#utm=zalo&chu-cay=&ref=1')).toEqual({
+        present: true,
+        secret: null,
+      });
+
+      expect(parseOwnerLinkHash('#chu-cay=ownerSecret_0123456789ABCDEF')).toEqual({
+        present: true,
+        secret: 'ownerSecret_0123456789ABCDEF',
+      });
+      expect(parseOwnerLinkHash('#utm=zalo&chu-cay=%20abc_123%20&ref=1')).toEqual({
+        present: true,
+        secret: 'abc_123',
+      });
     });
   });
 

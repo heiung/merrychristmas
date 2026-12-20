@@ -131,7 +131,7 @@ test.describe('Unread envelope glow/pulse & keyboard unread labels (Ticket 10)',
       await expect(readerDialog).toContainText(
         'Chúc Khánh Linh một mùa Giáng sinh an lành và rực rỡ! 🎄',
       );
-      await readerDialog.getByRole('button', { name: 'Đóng thư' }).click();
+      await readerDialog.getByRole('button', { name: 'Đóng lời chúc' }).click();
       await expect(readerDialog).toHaveCount(0);
 
       await expect(slot0Btn).toHaveAttribute('data-envelope-unread', 'false');

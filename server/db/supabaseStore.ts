@@ -203,7 +203,8 @@ export function createSupabaseStore(client: SupabaseLikeClient): ApiStore {
         throw new Error(error.message || 'Rate limit RPC failed');
       }
 
-      return data !== false;
+      // Fail closed: only an explicit `true` from the RPC allows the request.
+      return data === true;
     },
 
     async insertTree(params: CreateTreeParams): Promise<InsertTreeResult> {

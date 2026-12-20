@@ -204,4 +204,46 @@ test.describe('Owner claims Tree via Link chủ cây (Ticket 11)', () => {
       await sessionC.close();
     }
   });
+
+  test('Session D opens an empty Link chủ cây (#chu-cay=) and sees Guest view with notice, without calling claim', async ({
+    browser,
+    baseURL,
+    request,
+  }) => {
+    const appOrigin = baseURL ?? DEFAULT_E2E_BASE_URL;
+    const createRes = await request.post('/api/trees', {
+      data: {
+        ownerName: 'Bảo Khang',
+        greeting: '',
+        unlockDate: getDefaultUnlockDate(new Date(), 'Asia/Ho_Chi_Minh'),
+        timeZone: 'Asia/Ho_Chi_Minh',
+      },
+      // Dedicated IP so this extra Tree doesn't eat the shared create-tree rate limit
+      headers: { 'X-Forwarded-For': '198.51.100.230' },
+    });
+    expect(createRes.status()).toBe(201);
+    const created = (await createRes.json()) as CreateTreeResponse;
+    const slug = created.tree.slug;
+
+    const sessionD = await createIsolatedSession({ browser, baseURL: appOrigin });
+    const claimCalls: string[] = [];
+    sessionD.page.on('request', (req) => {
+      if (req.url().includes('/claim')) claimCalls.push(req.url());
+    });
+
+    try {
+      const pageD = sessionD.page;
+      await pageD.goto(`/cay/${slug}#chu-cay=`);
+
+      await expect(
+        pageD.getByRole('heading', { level: 1, name: 'Cây thông của Bảo Khang' }),
+      ).toBeVisible();
+      await expect(pageD.getByText('Link chủ cây không đúng')).toBeVisible();
+      await expect(pageD.getByText('Cây của bạn', { exact: true })).toHaveCount(0);
+      expect(pageD.url()).toMatch(new RegExp(`/cay/${slug}$`));
+      expect(claimCalls).toEqual([]);
+    } finally {
+      await sessionD.close();
+    }
+  });
 });

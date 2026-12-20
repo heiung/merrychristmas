@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Lock } from 'lucide-react';
 import type { TemplateId } from '../../shared/templates';
 import {
@@ -9,6 +9,7 @@ import {
 } from '../../shared/treeValidation';
 import { TEMPLATE_LIST } from '../data/templates';
 import { soundEngine } from '../lib/soundEngine';
+import { useModalFocus } from '../hooks/useModalFocus';
 import { createWish, TreeApiError } from '../lib/treesApi';
 import { ANONYMOUS_SENDER_LABEL } from '../types/scene';
 import { LetterStationeryCard } from './LetterStationeryCard';
@@ -38,6 +39,7 @@ export function WishComposerModal({
   const [body, setBody] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const dialogRef = useRef<HTMLElement>(null);
 
   const [previewDateIso, setPreviewDateIso] = useState(() => new Date().toISOString());
 
@@ -58,16 +60,11 @@ export function WishComposerModal({
     setSubmitting(false);
   }, [treeSlug]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !submitting) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, submitting, onClose]);
+  useModalFocus(isOpen, dialogRef, {
+    onEscape: () => {
+      if (!submitting) onClose();
+    },
+  });
 
   if (!isOpen) {
     return null;
@@ -140,12 +137,13 @@ export function WishComposerModal({
   };
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#050914]/55 p-3 backdrop-blur-[2px]">
+    <div className="modal-backdrop-enter fixed inset-0 z-30 flex items-center justify-center bg-[#050914]/55 p-3 backdrop-blur-[2px]">
       <section
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="wish-composer-title"
-        className="card-glass scroll-contain max-h-full w-full max-w-[920px] overflow-y-auto p-6"
+        className="modal-card-enter card-glass scroll-contain max-h-full w-full max-w-[920px] overflow-y-auto p-6"
       >
         <div className="flex items-center justify-between gap-3">
           <h2
@@ -187,7 +185,7 @@ export function WishComposerModal({
                 <img
                   src={tpl.cardImage}
                   alt=""
-                  className="aspect-[3/4] w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+                  className="aspect-[3/4] w-full object-cover transition-transform duration-200 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
                 />
                 <div className="px-3 py-2.5">
                   <p className="font-display text-[1.08rem] font-bold text-[#A81624]">{tpl.name}</p>

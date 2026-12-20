@@ -51,7 +51,7 @@ export async function enforceIpRateLimit(
   if (!isAllowed) {
     return jsonResponse(
       429,
-      { error: policy.exceededMessage },
+      { error: policy.exceededMessage, code: 'rate_limited' },
       { headers: { 'Retry-After': String(policy.windowSeconds) } },
     );
   }

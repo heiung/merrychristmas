@@ -110,7 +110,7 @@ export async function handleReadWish(
     return jsonResponse(
       403,
       {
-        error: 'Chưa tới giờ mở thư. Vui lòng chờ đến đúng ngày nhé!',
+        error: 'Chưa tới Giờ mở. Vui lòng chờ đến đúng ngày nhé!',
         code: 'locked',
       },
       { cacheControl: 'no-store', headers: { Vary: 'Cookie' } },

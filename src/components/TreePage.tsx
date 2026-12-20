@@ -17,7 +17,7 @@ import {
 import { copyTextToClipboard } from '../lib/clipboard';
 import {
   buildCleanUrlWithoutOwnerHash,
-  extractOwnerSecretFromHash,
+  parseOwnerLinkHash,
 } from '../lib/ownerLinkHash';
 import { soundEngine } from '../lib/soundEngine';
 import {
@@ -81,7 +81,8 @@ function consumeOwnerClaimFromLocation(slug: string): PendingOwnerClaim | null {
     return null;
   }
 
-  const secret = extractOwnerSecretFromHash(window.location.hash);
+  const ownerHash = parseOwnerLinkHash(window.location.hash);
+  const secret = ownerHash.secret;
   const currentRelativeUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
   const cleanUrl = buildCleanUrlWithoutOwnerHash(window.location);
 
@@ -107,6 +108,15 @@ function consumeOwnerClaimFromLocation(slug: string): PendingOwnerClaim | null {
         }
       }, 30_000);
     });
+    return entry;
+  }
+
+  if (ownerHash.present) {
+    // `#chu-cay=` with an empty secret is a broken Link chủ cây (spec §2.7): stay Guest, show notice.
+    const entry: PendingOwnerClaim = {
+      promise: Promise.resolve({ ok: false, message: 'Link chủ cây không đúng' }),
+    };
+    pendingOwnerClaims.set(slug, entry);
     return entry;
   }
 
@@ -269,7 +279,7 @@ export function TreePage({
 
   useEffect(() => {
     const onHashChange = () => {
-      if (extractOwnerSecretFromHash(window.location.hash)) {
+      if (parseOwnerLinkHash(window.location.hash).present) {
         void loadTree();
       }
     };
@@ -512,18 +522,22 @@ export function TreePage({
         template: result.wish.template,
       };
 
+      // Other Guests may have filled slots meanwhile: re-sync the authoritative count so
+      // "Viết thêm" never shows on a Tree that is actually full (spec §2.4).
+      const refreshAfterLanding = () => {
+        if (!isMountedRef.current) return;
+        setSendState('landed');
+        void loadTree({ silent: true });
+      };
+
       if (onFlyEnvelope) {
         setSendState('flying');
-        onFlyEnvelope(envelopeItem, () => {
-          if (isMountedRef.current) {
-            setSendState('landed');
-          }
-        });
+        onFlyEnvelope(envelopeItem, refreshAfterLanding);
       } else {
-        setSendState('landed');
+        refreshAfterLanding();
       }
     },
-    [onFlyEnvelope],
+    [onFlyEnvelope, loadTree],
   );
 
   const toastBanner = toast ? (
@@ -617,6 +631,12 @@ export function TreePage({
 
   const { data } = loadState;
   const wishCount = data.wishes.length;
+  // Slots are allocated smallest-free-first and never freed, so the highest known slot
+  // proves at least `slot + 1` wishes exist even before a refetch (e.g. we just took slot 13).
+  const knownWishCount = Math.max(
+    wishCount,
+    data.wishes.reduce((max, wish) => Math.max(max, wish.slot + 1), 0),
+  );
   const unreadCount =
     data.viewer === 'owner' && data.unlocked
       ? data.wishes.filter((wish) => wish.read === false).length
@@ -693,7 +713,7 @@ export function TreePage({
     );
   }
 
-  const remainingSlots = Math.max(0, data.capacity - wishCount);
+  const remainingSlots = Math.max(0, data.capacity - knownWishCount);
   const isFull = remainingSlots <= 0;
   const guestWishesUsed = data.guestWishesUsed ?? 0;
   const canWriteMore = !isFull && guestWishesUsed < TREE_LIMITS.wishesPerDevice;
@@ -754,7 +774,7 @@ export function TreePage({
                 isFull ? 'text-[#C41E2E]' : 'text-[#4A383A]'
               }`}
             >
-              {isFull ? 'Cây đã đầy' : `${wishCount} lời chúc · còn ${remainingSlots} chỗ`}
+              {isFull ? 'Cây đã đầy' : `${knownWishCount} lời chúc · còn ${remainingSlots} chỗ`}
             </p>
             {!isFull && (
               <button

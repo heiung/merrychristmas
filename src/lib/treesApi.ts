@@ -648,7 +648,7 @@ export async function fetchWishContent(
       if (typeof errData.error === 'string' && errData.error.trim().length > 0) {
         message = errData.error.trim();
       } else if (code === 'locked') {
-        message = 'Chưa tới giờ mở thư. Vui lòng chờ đến đúng ngày nhé!';
+        message = 'Chưa tới Giờ mở. Vui lòng chờ đến đúng ngày nhé!';
       } else if (code === 'not_owner') {
         message = 'Lời chúc này đã được niêm phong. Chỉ chủ cây mới có thể mở đọc.';
       }
