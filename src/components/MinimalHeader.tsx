@@ -1,6 +1,37 @@
-import { useMemo } from 'react';
+import { useMemo, type PointerEvent as ReactPointerEvent } from 'react';
 import { Pause, Play, Volume2, VolumeX } from 'lucide-react';
-import { createLiquidPointerHandlers } from './LiquidGlass';
+
+function updateButtonLight(
+  el: HTMLElement,
+  clientX: number,
+  clientY: number,
+  opacity: string,
+): void {
+  const rect = el.getBoundingClientRect();
+  el.style.setProperty('--lg-x', `${(clientX - rect.left).toFixed(1)}px`);
+  el.style.setProperty('--lg-y', `${(clientY - rect.top).toFixed(1)}px`);
+  el.style.setProperty('--lg-o', opacity);
+}
+
+function createHeaderButtonPointerHandlers<T extends HTMLElement = HTMLElement>() {
+  return {
+    onPointerEnter: (e: ReactPointerEvent<T>) => {
+      updateButtonLight(e.currentTarget, e.clientX, e.clientY, '1');
+    },
+    onPointerMove: (e: ReactPointerEvent<T>) => {
+      updateButtonLight(e.currentTarget, e.clientX, e.clientY, '1');
+    },
+    onPointerDown: (e: ReactPointerEvent<T>) => {
+      updateButtonLight(e.currentTarget, e.clientX, e.clientY, '1');
+    },
+    onPointerLeave: (e: ReactPointerEvent<T>) => {
+      e.currentTarget.style.setProperty('--lg-o', '0');
+    },
+    onPointerCancel: (e: ReactPointerEvent<T>) => {
+      e.currentTarget.style.setProperty('--lg-o', '0');
+    },
+  };
+}
 
 export interface MinimalHeaderProps {
   autoRotateEnabled: boolean;
@@ -23,7 +54,7 @@ export function MinimalHeader({
   onToggleAutoRotate,
   onToggleAudio,
 }: MinimalHeaderProps) {
-  const liquidHandlers = useMemo(() => createLiquidPointerHandlers<HTMLButtonElement>(), []);
+  const liquidHandlers = useMemo(() => createHeaderButtonPointerHandlers<HTMLButtonElement>(), []);
 
   return (
     <header className="pointer-events-none fixed inset-x-0 top-0 z-40 px-3 pt-[max(0.85rem,env(safe-area-inset-top,0px))] sm:px-6 lg:px-8">

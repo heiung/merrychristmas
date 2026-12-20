@@ -8,7 +8,7 @@ import { localApiPlugin } from './vite-plugins/localApiPlugin.ts';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
-  base: process.env.VITE_BASE_PATH || '/',
+  base: '/',
   plugins: [react(), tailwindcss(), localApiPlugin()],
   resolve: {
     alias: {

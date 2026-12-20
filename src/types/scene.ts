@@ -1,4 +1,4 @@
-import type { TemplateId } from '../../shared/letterValidation';
+import type { TemplateId } from '../../shared/templates';
 
 export const TREE_SLOT_COUNT = 14;
 export const ANONYMOUS_SENDER_LABEL = 'Một người bí mật';

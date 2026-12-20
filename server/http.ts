@@ -4,9 +4,6 @@ import { StringDecoder } from 'node:string_decoder';
 /** Default 32 KB request limit (accommodates 5000-char Vietnamese wishes in UTF-8). */
 export const DEFAULT_MAX_BODY_BYTES = 32 * 1024;
 
-/** Legacy 16 KB limit kept for /api/letters. */
-export const LETTERS_MAX_BODY_BYTES = 16 * 1024;
-
 export interface ReadJsonBodyOptions {
   maxBytes?: number;
   emptyMessage?: string;

@@ -1,22 +1,78 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { PGlite } from '@electric-sql/pglite';
 import { afterEach, describe, expect, it } from 'vitest';
+import { createApiApp } from '../../server/app';
+import { createSystemClock } from '../../server/clock';
+import { DEFAULT_MIGRATIONS_DIR } from '../../server/db/migrations';
+import { createPgStore } from '../../server/db/pgStore';
+import type { ApiRequest } from '../../server/http';
 import { createTestDatabase, type TestDatabase } from '../helpers/testDb';
 
-describe('Postgres migrations and rate-limit SQL function', () => {
+function makeApiRequest(method: string, pathname: string): ApiRequest {
+  return {
+    method,
+    pathname,
+    searchParams: new URLSearchParams(),
+    headers: {},
+    cookies: {},
+    remoteAddress: '127.0.0.1',
+    encrypted: false,
+    readJsonBody: async () => ({ ok: true, data: {} }),
+  };
+}
+
+describe('Postgres migrations, legacy cleanup (004), and rate-limit SQL function', () => {
   let testDb: TestDatabase | null = null;
+  let manualDb: PGlite | null = null;
 
   afterEach(async () => {
     if (testDb) {
       await testDb.close();
       testDb = null;
     }
+    if (manualDb) {
+      if (!manualDb.closed) {
+        await manualDb.close();
+      }
+      manualDb = null;
+    }
   });
 
-  it('applies all SQL migrations verbatim onto a fresh Postgres database with RLS and role grants', async () => {
+  it('applies all SQL migrations (001–004) onto a fresh Postgres database, drops legacy letters, and preserves RLS & role grants', async () => {
     testDb = await createTestDatabase();
 
     expect(testDb.appliedMigrations).toContain('001_create_letters.sql');
     expect(testDb.appliedMigrations).toContain('002_create_trees.sql');
     expect(testDb.appliedMigrations).toContain('003_create_wishes.sql');
+    expect(testDb.appliedMigrations).toContain('004_drop_legacy_letters.sql');
+
+    // Legacy table public.letters and RPC public.get_letter_by_slug must no longer exist
+    const legacyTableCheck = await testDb.db.query<{ exists: boolean }>(
+      `
+        select exists (
+          select 1
+          from pg_class c
+          join pg_namespace n on n.oid = c.relnamespace
+          where n.nspname = 'public'
+            and c.relname = 'letters'
+        ) as exists
+      `,
+    );
+    expect(legacyTableCheck.rows[0]?.exists).toBe(false);
+
+    const legacyFnCheck = await testDb.db.query<{ exists: boolean }>(
+      `
+        select exists (
+          select 1
+          from pg_proc p
+          join pg_namespace n on n.oid = p.pronamespace
+          where n.nspname = 'public'
+            and p.proname = 'get_letter_by_slug'
+        ) as exists
+      `,
+    );
+    expect(legacyFnCheck.rows[0]?.exists).toBe(false);
 
     const rlsResult = await testDb.db.query<{ relname: string; relrowsecurity: boolean }>(
       `
@@ -31,7 +87,6 @@ describe('Postgres migrations and rate-limit SQL function', () => {
 
     expect(rlsResult.rows).toEqual([
       { relname: 'api_rate_limits', relrowsecurity: true },
-      { relname: 'letters', relrowsecurity: true },
       { relname: 'trees', relrowsecurity: true },
       { relname: 'wishes', relrowsecurity: true },
     ]);
@@ -106,6 +161,66 @@ describe('Postgres migrations and rate-limit SQL function', () => {
     });
   });
 
+  it('004_drop_legacy_letters.sql clears existing legacy letters & stale rate-limit rows while keeping rate limiting functional', async () => {
+    manualDb = new PGlite();
+    await manualDb.exec(`
+      CREATE ROLE anon NOLOGIN;
+      CREATE ROLE authenticated NOLOGIN;
+      CREATE ROLE service_role NOLOGIN BYPASSRLS;
+    `);
+
+    for (const filename of [
+      '001_create_letters.sql',
+      '002_create_trees.sql',
+      '003_create_wishes.sql',
+    ]) {
+      const sql = await fs.readFile(path.join(DEFAULT_MIGRATIONS_DIR, filename), 'utf8');
+      await manualDb.exec(sql);
+    }
+
+    // Seed legacy letter row and legacy rate-limit rows prior to migration 004
+    await manualDb.query(
+      `
+        insert into public.letters (slug, sender, recipient, body, template)
+        values ($1, $2, $3, $4, $5)
+      `,
+      ['legacySlug_00001', 'Bảo Khang', 'Minh Anh', 'Thư cũ sẽ bị xóa.', 'velvet-red'],
+    );
+    await manualDb.query(
+      'select public.check_and_increment_rate_limit($1, $2, $3)',
+      ['c'.repeat(64), 1, 900],
+    );
+    const rateCountBefore = await manualDb.query<{ count: string }>(
+      'select count(*)::text as count from public.api_rate_limits',
+    );
+    expect(rateCountBefore.rows[0]?.count).toBe('1');
+
+    // Run 004_drop_legacy_letters.sql
+    const dropSql = await fs.readFile(
+      path.join(DEFAULT_MIGRATIONS_DIR, '004_drop_legacy_letters.sql'),
+      'utf8',
+    );
+    await manualDb.exec(dropSql);
+
+    // Old rate-limit rows are cleared, but table and function keep working
+    const rateCountAfter = await manualDb.query<{ count: string }>(
+      'select count(*)::text as count from public.api_rate_limits',
+    );
+    expect(rateCountAfter.rows[0]?.count).toBe('0');
+
+    const freshRateCheck = await manualDb.query<{ allowed: boolean }>(
+      'select public.check_and_increment_rate_limit($1, $2, $3) as allowed',
+      ['c'.repeat(64), 1, 900],
+    );
+    expect(freshRateCheck.rows[0]?.allowed).toBe(true);
+
+    // Querying dropped public.letters or get_letter_by_slug fails
+    await expect(manualDb.query('select * from public.letters')).rejects.toThrow();
+    await expect(
+      manualDb.query('select * from public.get_letter_by_slug($1)', ['legacySlug_00001']),
+    ).rejects.toThrow();
+  });
+
   it('check_and_increment_rate_limit allows exactly N calls in a window and blocks subsequent calls', async () => {
     testDb = await createTestDatabase();
 
@@ -135,51 +250,23 @@ describe('Postgres migrations and rate-limit SQL function', () => {
     expect(await callRateLimit('too-short')).toBe(false);
   });
 
-  it('isolates database state across runs and enforces letters table constraints', async () => {
+  it('returns 404 with Cache-Control: no-store for removed /api/letters endpoints', async () => {
     testDb = await createTestDatabase();
+    const app = createApiApp({
+      getStore: () => createPgStore(testDb!.db),
+      clock: createSystemClock(() => Date.parse('2026-12-20T12:00:00.000Z')),
+      env: {},
+    });
 
-    const countBefore = await testDb.db.query<{ count: string }>(
-      'select count(*)::text as count from public.api_rate_limits',
-    );
-    expect(countBefore.rows[0]?.count).toBe('0');
-
-    await testDb.db.query(
-      `
-        insert into public.letters (slug, sender, recipient, body, template)
-        values ($1, $2, $3, $4, $5)
-      `,
-      ['testSlug_1234567', 'Bảo Khang', 'Minh Anh', 'Chúc Giáng sinh an lành!', 'velvet-red'],
-    );
-
-    const fetched = await testDb.db.query<{
-      slug: string;
-      sender: string;
-      recipient: string;
-      body: string;
-      template: string;
-    }>('select slug, sender, recipient, body, template from public.get_letter_by_slug($1)', [
-      'testSlug_1234567',
-    ]);
-
-    expect(fetched.rows).toEqual([
-      {
-        slug: 'testSlug_1234567',
-        sender: 'Bảo Khang',
-        recipient: 'Minh Anh',
-        body: 'Chúc Giáng sinh an lành!',
-        template: 'velvet-red',
-      },
-    ]);
-
-    await expect(
-      testDb.db.query(
-        `
-          insert into public.letters (slug, sender, recipient, body, template)
-          values ($1, $2, $3, $4, $5)
-        `,
-        ['testSlug_invalid1', 'An', 'Bình', 'Chúc vui!', 'invalid-template'],
-      ),
-    ).rejects.toThrow();
+    for (const req of [
+      makeApiRequest('POST', '/api/letters'),
+      makeApiRequest('GET', '/api/letters'),
+      makeApiRequest('GET', '/api/letters/sample-velvet-01'),
+    ]) {
+      const res = await app.handleRequest(req);
+      expect(res?.status).toBe(404);
+      expect(res?.headers?.['Cache-Control']).toBe('no-store');
+    }
   });
 
   it('insert_wish atomically allocates slots 0..13, enforces capacity & optional device limit, and rejects 5001-char bodies', async () => {

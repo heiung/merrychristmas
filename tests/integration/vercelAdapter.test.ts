@@ -1,8 +1,9 @@
 import { EventEmitter } from 'node:events';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { afterEach, describe, expect, it } from 'vitest';
-import lettersCollectionHandler from '../../api/letters';
-import letterBySlugHandler from '../../api/letters/[slug]';
+import treesCollectionHandler from '../../api/trees';
+import treeBySlugHandler from '../../api/trees/[slug]';
+import type { CreateTreeResponse, GetTreeResponse } from '../../shared/treeValidation';
 import { createApiApp } from '../../server/app';
 import { handleVercelApiRequest } from '../../server/adapters/vercel';
 import { createSystemClock } from '../../server/clock';
@@ -97,7 +98,7 @@ function createMockVercelReq(init: {
   return req as unknown as VercelRequest;
 }
 
-describe('Vercel adapter & api/letters serverless endpoints', () => {
+describe('Vercel adapter & api/trees serverless endpoints', () => {
   let dbHandle: PgliteStoreHandle | null = null;
   const origSupabaseUrl = process.env.SUPABASE_URL;
   const origSupabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -114,22 +115,22 @@ describe('Vercel adapter & api/letters serverless endpoints', () => {
     }
   });
 
-  it('returns 503 with Vietnamese message when Supabase env vars are missing on api/letters routes', async () => {
+  it('returns 503 with Vietnamese message when Supabase env vars are missing on api/trees routes', async () => {
     delete process.env.SUPABASE_URL;
     delete process.env.SUPABASE_SERVICE_ROLE_KEY;
 
     const postReq = createMockVercelReq({
       method: 'POST',
-      url: '/api/letters',
+      url: '/api/trees',
       body: {
-        recipient: 'Minh Anh',
-        sender: 'Bảo Khang',
-        template: 'velvet-red',
-        body: 'Chúc Giáng sinh!',
+        ownerName: 'Minh Anh',
+        greeting: 'Viết lời chúc cho mình nhé!',
+        unlockDate: '2026-12-25',
+        timeZone: 'Asia/Ho_Chi_Minh',
       },
     });
     const postRes = createMockVercelRes();
-    await lettersCollectionHandler(postReq, postRes.res);
+    await treesCollectionHandler(postReq, postRes.res);
 
     const postOut = postRes.capture();
     expect(postOut.statusCode).toBe(503);
@@ -138,11 +139,11 @@ describe('Vercel adapter & api/letters serverless endpoints', () => {
 
     const getReq = createMockVercelReq({
       method: 'GET',
-      url: '/api/letters/validSlug_123456',
+      url: '/api/trees/validSlug_123456',
       query: { slug: 'validSlug_123456' },
     });
     const getRes = createMockVercelRes();
-    await letterBySlugHandler(getReq, getRes.res);
+    await treeBySlugHandler(getReq, getRes.res);
 
     const getOut = getRes.capture();
     expect(getOut.statusCode).toBe(503);
@@ -150,7 +151,7 @@ describe('Vercel adapter & api/letters serverless endpoints', () => {
     expect((getOut.json() as { error: string }).error).toContain('SUPABASE_URL');
   });
 
-  it('runs the shared API core through handleVercelApiRequest with pre-parsed bodies and throwing JSON getters', async () => {
+  it('runs the shared API core through handleVercelApiRequest with pre-parsed bodies, cookies, and throwing JSON getters', async () => {
     dbHandle = await createPgliteStore({ dataDir: 'memory' });
     const app = createApiApp({
       getStore: () => dbHandle!.store,
@@ -161,31 +162,31 @@ describe('Vercel adapter & api/letters serverless endpoints', () => {
     // Malformed JSON where Vercel req.body getter throws -> 400
     const badJsonReq = createMockVercelReq({
       method: 'POST',
-      url: '/api/letters',
+      url: '/api/trees',
       throwOnBodyRead: true,
     });
     const badJsonRes = createMockVercelRes();
     await handleVercelApiRequest(badJsonReq, badJsonRes.res, {
-      routePath: '/api/letters',
+      routePath: '/api/trees',
       app,
     });
     expect(badJsonRes.capture().statusCode).toBe(400);
     expect(badJsonRes.capture().headers['cache-control']).toBe('no-store');
 
-    // Valid POST with pre-parsed object body -> 201
+    // Valid POST /api/trees with pre-parsed object body -> 201 + owner cookie
     const postReq = createMockVercelReq({
       method: 'POST',
-      url: '/api/letters',
+      url: '/api/trees',
       body: {
-        recipient: 'Minh Anh',
-        sender: 'Bảo Khang',
-        template: 'parchment',
-        body: 'Chúc Giáng sinh an lành từ Vercel adapter!',
+        ownerName: 'Minh Anh',
+        greeting: 'Chúc Giáng sinh an lành từ Vercel adapter!',
+        unlockDate: '2026-12-25',
+        timeZone: 'Asia/Ho_Chi_Minh',
       },
     });
     const postRes = createMockVercelRes();
     await handleVercelApiRequest(postReq, postRes.res, {
-      routePath: '/api/letters',
+      routePath: '/api/trees',
       app,
     });
 
@@ -193,25 +194,37 @@ describe('Vercel adapter & api/letters serverless endpoints', () => {
     expect(createdOut.statusCode).toBe(201);
     expect(createdOut.headers['cache-control']).toBe('no-store');
     expect(createdOut.headers['x-content-type-options']).toBe('nosniff');
-    const created = createdOut.json() as { letter: { slug: string; created_at: string } };
-    expect(created.letter.created_at).toBe('2026-12-20T15:00:00.000Z');
+    const created = createdOut.json() as CreateTreeResponse;
+    expect(created.tree.createdAt).toBe('2026-12-20T15:00:00.000Z');
+    expect(created.tree.unlockAt).toBe('2026-12-24T17:00:00.000Z');
 
-    // Read back via GET with Vercel req.query.slug -> 200 with Cache-Control: no-store
+    const rawSetCookie = createdOut.headers['set-cookie'];
+    const ownerCookieHeader = Array.isArray(rawSetCookie) ? rawSetCookie[0] : rawSetCookie;
+    expect(ownerCookieHeader).toContain('ct_owners=');
+    const cookiePair = String(ownerCookieHeader).split(';')[0];
+
+    // Read back via GET /api/trees/:slug with owner cookie -> 200 viewer: owner & Cache-Control: no-store
     const getReq = createMockVercelReq({
       method: 'GET',
-      url: `/api/letters/${created.letter.slug}`,
-      query: { slug: created.letter.slug },
+      url: `/api/trees/${created.tree.slug}`,
+      headers: { cookie: cookiePair },
+      query: { slug: created.tree.slug },
     });
     const getRes = createMockVercelRes();
     await handleVercelApiRequest(getReq, getRes.res, {
-      routePath: `/api/letters/${encodeURIComponent(created.letter.slug)}`,
+      routePath: `/api/trees/${encodeURIComponent(created.tree.slug)}`,
       app,
     });
 
     const fetchedOut = getRes.capture();
     expect(fetchedOut.statusCode).toBe(200);
     expect(fetchedOut.headers['cache-control']).toBe('no-store');
-    expect(fetchedOut.json()).toEqual(created);
+    expect(fetchedOut.headers.vary).toBe('Cookie');
+    const fetched = fetchedOut.json() as GetTreeResponse;
+    expect(fetched.tree).toEqual(created.tree);
+    expect(fetched.viewer).toBe('owner');
+    expect(fetched.unlocked).toBe(false);
+    expect(fetched.serverNow).toBe('2026-12-20T15:00:00.000Z');
   });
 
   it('returns 404 for /api/__test/clock on Vercel runtime in production even if ENABLE_TEST_CLOCK=1', async () => {

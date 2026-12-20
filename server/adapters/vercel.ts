@@ -6,7 +6,7 @@ import { jsonResponse } from '../http';
 import { toApiRequest, writeApiResponse } from './node';
 
 export interface HandleVercelApiOptions {
-  /** Canonical API path (e.g., '/api/letters' or '/api/letters/<slug>'). */
+  /** Canonical API path (e.g., '/api/trees' or '/api/trees/<slug>'). */
   routePath?: string;
   env?: Record<string, string | undefined>;
   /** Optional custom ApiApp override (used in tests). */

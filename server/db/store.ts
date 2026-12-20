@@ -1,17 +1,4 @@
-import type { LetterRecord, TemplateId } from '../../shared/letterValidation';
-
-export interface CreateLetterParams {
-  slug: string;
-  sender: string;
-  recipient: string;
-  body: string;
-  template: TemplateId;
-  createdAt: string;
-}
-
-export type InsertLetterResult =
-  | { ok: true; letter: LetterRecord }
-  | { ok: false; code: 'duplicate_slug' | 'db_error'; cause?: unknown };
+import type { TemplateId } from '../../shared/templates';
 
 export interface CreateTreeParams {
   slug: string;
@@ -99,10 +86,6 @@ export interface ApiStore {
     limit: number,
     windowSeconds: number,
   ): Promise<boolean>;
-
-  insertLetter(params: CreateLetterParams): Promise<InsertLetterResult>;
-
-  getLetterBySlug(slug: string): Promise<LetterRecord | null>;
 
   insertTree(params: CreateTreeParams): Promise<InsertTreeResult>;
 

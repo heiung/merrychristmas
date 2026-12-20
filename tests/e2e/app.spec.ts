@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { CreateTreeResponse } from '../../shared/treeValidation';
 import { getServerClock, resetServerClock, shiftServerClock } from './helpers/clock';
 import {
   createIsolatedSession,
@@ -29,89 +30,138 @@ test.describe('Christmas Tree 3D app (E2E)', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('opens a sample letter link and lets the reader view the letter', async ({ page }) => {
-    // Use reduced motion so SwiftShader software WebGL does not bottleneck on 18+ clamped animation frames
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/thu/sample-velvet-01');
+  test('redirects legacy /thu/* links cleanly to the Home page', async ({ page }) => {
+    const pageErrors: Error[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err));
 
+    await page.goto('/thu/bat-ky');
+
+    await expect(page).toHaveURL(/\/$/);
+    expect(new URL(page.url()).pathname).toBe('/');
     await expect(page.locator('canvas[role="img"]')).toBeVisible();
     await expect(page.getByText(WEBGL_FALLBACK_TEXT)).toHaveCount(0);
 
-    const recipientCard = page.getByRole('region', { name: 'Thông báo có thư mới' });
-    await expect(recipientCard).toBeVisible();
-    await expect(recipientCard).toContainText('Từ Bảo Khang gửi Minh Anh');
-
-    await page.getByRole('button', { name: 'Mở thư của bạn' }).click();
-
-    const readerDialog = page.getByRole('dialog');
-    await expect(readerDialog).toBeVisible();
-    await expect(readerDialog).toContainText('Minh Anh');
-    await expect(readerDialog).toContainText('Giáng sinh này tuy trời không rơi tuyết trắng ngoài phố');
+    await expect(page.getByRole('heading', { level: 1, name: 'Merry Christmas' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Tạo cây thông của bạn' })).toBeVisible();
+    await expect(page.getByRole('tablist')).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Thông báo có thư mới' })).toHaveCount(0);
+    expect(pageErrors).toEqual([]);
   });
 
-  test('navigates hanging envelopes with Tab, shows visible focus indicator, and opens a sample letter via Enter', async ({
+  test('navigates hanging envelopes with Tab on an unlocked Tree, shows visible focus indicator, opens WishReaderModal via Enter, and closes via Escape', async ({
     page,
+    request,
   }) => {
-    // Use reduced motion so SwiftShader software WebGL uses the fast 180ms open path
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    // Legacy sample letters remain accessible on /thu/... until Ticket 14 removes the 1:1 flow
-    await page.goto('/thu/sample-velvet-01');
+    test.setTimeout(90_000);
+    const pageErrors: Error[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err));
 
-    const canvas = page.locator('canvas[role="img"]');
-    await expect(canvas).toBeVisible();
-    await expect(page.getByText(WEBGL_FALLBACK_TEXT)).toHaveCount(0);
-    const canvasLabel = await canvas.getAttribute('aria-label');
-    expect(canvasLabel).toContain('Tab');
-    expect(canvasLabel).not.toContain('danh sách thư');
+    try {
+      await shiftServerClock(request, { targetIso: '2026-12-20T05:00:00.000Z' });
 
-    const envelopeRegion = page.getByRole('region', { name: 'Các phong bì treo trên cây' });
-    const envelopeButtons = envelopeRegion.getByRole('button');
-    await expect(envelopeButtons).toHaveCount(6);
+      // Create Tree via page.context().request so `page` receives the HttpOnly Owner cookie
+      const createTreeRes = await page.context().request.post('/api/trees', {
+        headers: { 'X-Forwarded-For': '198.51.100.240' },
+        data: {
+          ownerName: 'Bảo Khang',
+          greeting: 'Viết lời chúc cho mình nhé!',
+          unlockDate: '2026-12-25',
+          timeZone: 'Asia/Ho_Chi_Minh',
+        },
+      });
+      expect(createTreeRes.status()).toBe(201);
+      const created = (await createTreeRes.json()) as CreateTreeResponse;
+      const slug = created.tree.slug;
 
-    const firstEnvelopeBtn = envelopeRegion.getByRole('button', { name: /Bảo Khang/i });
-    const secondEnvelopeBtn = envelopeRegion.getByRole('button', { name: /Thanh Thảo/i });
-    await expect(firstEnvelopeBtn).toHaveAttribute('data-envelope-slot', '0');
-    await expect(secondEnvelopeBtn).toHaveAttribute('data-envelope-slot', '1');
+      const w1Res = await request.post(`/api/trees/${slug}/wishes`, {
+        headers: { 'X-Forwarded-For': '198.51.100.241' },
+        data: {
+          guestName: 'Minh Anh',
+          anonymous: false,
+          body: 'Chúc Bảo Khang một mùa Giáng sinh thật ấm áp và an lành!',
+          template: 'velvet-red',
+        },
+      });
+      expect(w1Res.status()).toBe(201);
 
-    // Reach the first envelope purely by pressing Tab from the start of the document
-    let reachedFirst = false;
-    for (let i = 0; i < 25; i += 1) {
-      await page.keyboard.press('Tab');
-      const isFocused = await firstEnvelopeBtn.evaluate((el) => document.activeElement === el);
-      if (isFocused) {
-        reachedFirst = true;
-        break;
+      const w2Res = await request.post(`/api/trees/${slug}/wishes`, {
+        headers: { 'X-Forwarded-For': '198.51.100.242' },
+        data: {
+          guestName: null,
+          anonymous: true,
+          body: 'Lời chúc bí mật mở bằng bàn phím qua phím Tab và Enter! 🎄',
+          template: 'snowfall',
+        },
+      });
+      expect(w2Res.status()).toBe(201);
+
+      // Advance server clock past Unlock time so Owner can open envelopes
+      await shiftServerClock(request, { targetIso: '2026-12-25T00:05:00.000Z' });
+
+      // Use reduced motion so SwiftShader software WebGL uses the fast 180ms open path
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(`/cay/${slug}`);
+
+      const canvas = page.locator('canvas[role="img"]');
+      await expect(canvas).toBeVisible();
+      await expect(page.getByText(WEBGL_FALLBACK_TEXT)).toHaveCount(0);
+      const canvasLabel = await canvas.getAttribute('aria-label');
+      expect(canvasLabel).toContain('Tab');
+      expect(canvasLabel).not.toContain('danh sách thư');
+
+      const envelopeRegion = page.getByRole('region', { name: 'Các phong bì treo trên cây' });
+      const envelopeButtons = envelopeRegion.getByRole('button');
+      await expect(envelopeButtons).toHaveCount(2);
+
+      const firstEnvelopeBtn = envelopeRegion.getByRole('button', { name: /Minh Anh/i });
+      const secondEnvelopeBtn = envelopeRegion.getByRole('button', { name: /Một người bí mật/i });
+      await expect(firstEnvelopeBtn).toHaveAttribute('data-envelope-slot', '0');
+      await expect(secondEnvelopeBtn).toHaveAttribute('data-envelope-slot', '1');
+
+      // Reach the first envelope purely by pressing Tab from the start of the document
+      let reachedFirst = false;
+      for (let i = 0; i < 25; i += 1) {
+        await page.keyboard.press('Tab');
+        const isFocused = await firstEnvelopeBtn.evaluate((el) => document.activeElement === el);
+        if (isFocused) {
+          reachedFirst = true;
+          break;
+        }
       }
+      expect(reachedFirst).toBe(true);
+
+      // Focused button reveals visibly with accessible size (>= 44px tall)
+      const firstBox = await firstEnvelopeBtn.boundingBox();
+      expect(firstBox).not.toBeNull();
+      expect(firstBox!.width).toBeGreaterThan(100);
+      expect(firstBox!.height).toBeGreaterThanOrEqual(44);
+
+      // Next Tab moves directly to the second envelope in fixed slot order
+      await page.keyboard.press('Tab');
+      await expect(secondEnvelopeBtn).toBeFocused();
+      const secondBox = await secondEnvelopeBtn.boundingBox();
+      expect(secondBox).not.toBeNull();
+      expect(secondBox!.width).toBeGreaterThan(100);
+      expect(secondBox!.height).toBeGreaterThanOrEqual(44);
+
+      // Pressing Enter opens WishReaderModal with the Wish content
+      await page.keyboard.press('Enter');
+
+      const readerDialog = page.getByRole('dialog');
+      await expect(readerDialog).toBeVisible({ timeout: 15_000 });
+      await expect(readerDialog).toContainText('Gửi Bảo Khang!');
+      await expect(readerDialog).toContainText('Từ: Một người bí mật');
+      await expect(readerDialog).toContainText(
+        'Lời chúc bí mật mở bằng bàn phím qua phím Tab và Enter! 🎄',
+      );
+
+      // Pressing Escape closes the reader cleanly back to the Tree view
+      await page.keyboard.press('Escape');
+      await expect(readerDialog).toHaveCount(0);
+      expect(pageErrors).toEqual([]);
+    } finally {
+      await resetServerClock(request);
     }
-    expect(reachedFirst).toBe(true);
-
-    // Focused button reveals visibly with accessible size (>= 44px tall)
-    const firstBox = await firstEnvelopeBtn.boundingBox();
-    expect(firstBox).not.toBeNull();
-    expect(firstBox!.width).toBeGreaterThan(100);
-    expect(firstBox!.height).toBeGreaterThanOrEqual(44);
-
-    // Next Tab moves directly to the second envelope in fixed slot order
-    await page.keyboard.press('Tab');
-    await expect(secondEnvelopeBtn).toBeFocused();
-    const secondBox = await secondEnvelopeBtn.boundingBox();
-    expect(secondBox).not.toBeNull();
-    expect(secondBox!.width).toBeGreaterThan(100);
-    expect(secondBox!.height).toBeGreaterThanOrEqual(44);
-
-    // Pressing Enter triggers the same open flow as tapping the 3D envelope
-    await page.keyboard.press('Enter');
-
-    const readerDialog = page.getByRole('dialog');
-    await expect(readerDialog).toBeVisible();
-    await expect(readerDialog).toContainText('Gia đình thương yêu');
-    await expect(readerDialog).toContainText(
-      'Càng lớn con càng hiểu chẳng có món quà Giáng sinh nào quý giá hơn bữa cơm nóng bên mái nhà mình',
-    );
-
-    // Closing the reader returns cleanly to the tree view
-    await page.keyboard.press('Escape');
-    await expect(readerDialog).toBeHidden();
   });
 
   test('supports at least two isolated browser sessions with separate cookies simultaneously', async ({
@@ -200,9 +250,7 @@ test.describe('Christmas Tree 3D app (E2E)', () => {
       await expect(
         zaloSession.page.getByRole('button', { name: 'Tạo cây thông của bạn' }),
       ).toBeVisible();
-      await expect(
-        zaloSession.page.getByRole('tablist', { name: 'Chuyển mục hiển thị' }),
-      ).toHaveCount(0);
+      await expect(zaloSession.page.getByRole('tablist')).toHaveCount(0);
     } finally {
       await zaloSession.close();
     }
