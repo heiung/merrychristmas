@@ -103,6 +103,8 @@ export interface ApiStore {
 
   getTreeBySlug(slug: string): Promise<StoredTreeRecord | null>;
 
+  getTreesBySlugs(slugs: string[]): Promise<StoredTreeRecord[]>;
+
   insertWish(params: CreateWishParams): Promise<InsertWishResult>;
 
   listWishesForTree(treeId: string): Promise<StoredWishEnvelope[]>;

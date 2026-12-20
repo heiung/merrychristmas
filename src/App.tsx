@@ -27,6 +27,7 @@ import { useTreeEnvelopeFlow } from './hooks/useTreeEnvelopeFlow';
 import { CreateTreeFlow } from './components/CreateTreeFlow';
 import { HudOverlay, WolloNavbar, type ActiveTab } from './components/HudOverlay';
 import { MinimalHeader } from './components/MinimalHeader';
+import { MyTreesList } from './components/MyTreesList';
 import { TabPanels } from './components/TabPanels';
 import { TreePage } from './components/TreePage';
 
@@ -618,6 +619,7 @@ export function App() {
           <CreateTreeFlow
             onNavigateToTree={handleNavigateToTree}
             onModalVisibilityChange={setCreateFlowModalOpen}
+            belowWelcomeSlot={<MyTreesList onSelectTree={handleNavigateToTree} />}
           />
         )}
 
