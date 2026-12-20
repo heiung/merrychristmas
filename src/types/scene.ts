@@ -1,4 +1,7 @@
-import type { LetterRecord } from '../../shared/letterValidation';
+import type { TemplateId } from '../../shared/templates';
+
+export const TREE_SLOT_COUNT = 14;
+export const ANONYMOUS_SENDER_LABEL = 'Một người bí mật';
 
 export type QualityTier = 'high' | 'medium' | 'low';
 
@@ -66,14 +69,27 @@ export interface TreeStructureData {
   fairyBulbs: FairyBulbAnchor[];
 }
 
-export interface FlyingLetterState {
-  letter: LetterRecord;
+/**
+ * Display-only representation of an envelope hanging on the 3D tree.
+ * Deliberately excludes wish/letter body text so 3D rendering works for
+ * sealed wishes and guests who must never receive wish content.
+ */
+export interface TreeEnvelopeItem {
+  id: string;
+  slot: number;
+  senderName: string | null;
+  recipientName: string;
+  template: TemplateId;
+  unread?: boolean;
+}
+
+export interface FlyingEnvelopeState {
+  envelope: TreeEnvelopeItem;
   targetAnchor: BranchAnchor;
   startedAt: number;
 }
 
-export interface ActiveLetterPlacement {
-  letter: LetterRecord;
+export interface EnvelopePlacement {
+  envelope: TreeEnvelopeItem;
   anchor: BranchAnchor;
-  isHighlighted: boolean;
 }

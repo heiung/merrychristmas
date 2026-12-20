@@ -2,14 +2,13 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { LETTER_TEMPLATES } from '../../data/templates';
-import type { LetterRecord } from '../../../shared/letterValidation';
-import type { FlyingLetterState } from '../../types/scene';
+import type { FlyingEnvelopeState, TreeEnvelopeItem } from '../../types/scene';
 import { getEnvelopeFrontTexture, getEnvelopePlainTexture } from './envelopeTextures';
 
 export interface FlyingEnvelopeProps {
-  flying: FlyingLetterState | null;
+  flying: FlyingEnvelopeState | null;
   reducedMotion: boolean;
-  onLanded: (letter: LetterRecord) => void;
+  onLanded: (envelope: TreeEnvelopeItem) => void;
 }
 
 const FLIGHT_DURATION_SEC = 1.4;
@@ -103,7 +102,7 @@ export function FlyingEnvelope({ flying, reducedMotion, onLanded }: FlyingEnvelo
   const onLandedRef = useRef(onLanded);
   onLandedRef.current = onLanded;
 
-  const flightKey = flying ? `${flying.letter.slug}::${flying.startedAt}` : null;
+  const flightKey = flying ? `${flying.envelope.id}::${flying.startedAt}` : null;
 
   // Reset progress cleanly when a new flight begins
   useEffect(() => {
@@ -113,6 +112,24 @@ export function FlyingEnvelope({ flying, reducedMotion, onLanded }: FlyingEnvelo
       landedKeyRef.current = null;
     }
   }, [flightKey]);
+
+  // In reduced-motion mode, complete landing on a deterministic wall-clock timer
+  // (matching Envelope3D's reduced-motion path so slow/software GPUs never stall landing)
+  useEffect(() => {
+    if (!flying || !reducedMotion || !flightKey) return;
+    if (landedKeyRef.current === flightKey) return;
+
+    const timerId = window.setTimeout(() => {
+      if (landedKeyRef.current !== flightKey) {
+        landedKeyRef.current = flightKey;
+        onLandedRef.current(flying.envelope);
+      }
+    }, Math.round(REDUCED_DURATION_SEC * 1000));
+
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [flying, reducedMotion, flightKey]);
 
   // Shared geometries & trail particle buffer (disposed once on unmount)
   const resources = useMemo(() => {
@@ -178,16 +195,15 @@ export function FlyingEnvelope({ flying, reducedMotion, onLanded }: FlyingEnvelo
     };
   }, [resources]);
 
-  // Per-flight styled materials (stable across parent re-renders with same letter data)
-  const letterTemplate = flying?.letter.template ?? null;
-  const letterSender = flying?.letter.sender ?? null;
-  const letterRecipient = flying?.letter.recipient ?? null;
+  // Per-flight styled materials (stable across parent re-renders with same envelope data)
+  const envelopeTemplate = flying?.envelope.template ?? null;
+  const envelopeRecipient = flying?.envelope.recipientName ?? null;
 
   const letterMaterials = useMemo(() => {
-    if (!letterTemplate || letterSender === null || letterRecipient === null) return null;
-    const tpl = LETTER_TEMPLATES[letterTemplate];
-    const frontTex = getEnvelopeFrontTexture(letterTemplate, letterSender, letterRecipient);
-    const plainTex = getEnvelopePlainTexture(letterTemplate);
+    if (!envelopeTemplate || envelopeRecipient === null) return null;
+    const tpl = LETTER_TEMPLATES[envelopeTemplate];
+    const frontTex = getEnvelopeFrontTexture(envelopeTemplate, envelopeRecipient);
+    const plainTex = getEnvelopePlainTexture(envelopeTemplate);
 
     const core = new THREE.MeshStandardMaterial({
       color: tpl.envelopeColor,
@@ -225,7 +241,7 @@ export function FlyingEnvelope({ flying, reducedMotion, onLanded }: FlyingEnvelo
     });
 
     return { core, front, back, flap, wax };
-  }, [letterTemplate, letterSender, letterRecipient]);
+  }, [envelopeTemplate, envelopeRecipient]);
 
   useEffect(() => {
     return () => {
@@ -331,7 +347,7 @@ export function FlyingEnvelope({ flying, reducedMotion, onLanded }: FlyingEnvelo
 
     if (rawT >= 1 && landedKeyRef.current !== flightKey) {
       landedKeyRef.current = flightKey;
-      onLandedRef.current(flying.letter);
+      onLandedRef.current(flying.envelope);
     }
   });
 

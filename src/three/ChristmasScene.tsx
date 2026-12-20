@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
-import type { LetterRecord } from '../../shared/letterValidation';
 import type {
-  ActiveLetterPlacement,
   BranchAnchor,
-  FlyingLetterState,
+  EnvelopePlacement,
+  FlyingEnvelopeState,
   QualityConfig,
+  TreeEnvelopeItem,
 } from '../types/scene';
+import { EnvelopeKeyboardControls } from '../components/EnvelopeKeyboardControls';
 import { generateTreeStructure } from './tree/treeGenerator';
 import { ProceduralTree } from './tree/ProceduralTree';
 import { TreeDecorations } from './tree/TreeDecorations';
@@ -17,42 +18,44 @@ import { Snowfall } from './scene/Snowfall';
 import { BokehLights } from './scene/BokehLights';
 import { CameraRig } from './scene/CameraRig';
 import { PostProcessingRig } from './scene/PostProcessingRig';
-import { HangingLettersGroup, assignLettersToAnchors } from './letters/HangingLettersGroup';
+import { HangingLettersGroup, placeEnvelopesInSlots } from './letters/HangingLettersGroup';
 import { FlyingEnvelope } from './letters/FlyingEnvelope';
 
 export interface ChristmasSceneProps {
   quality: QualityConfig;
-  letters: LetterRecord[];
-  highlightedSlug: string | null;
-  hoveredSlug: string | null;
-  openingSlug: string | null;
+  envelopes: TreeEnvelopeItem[];
+  hoveredEnvelopeId: string | null;
+  focusedEnvelopeId?: string | null;
+  openingEnvelopeId: string | null;
   focusAnchor: BranchAnchor | null;
-  flyingLetter: FlyingLetterState | null;
+  flyingEnvelope: FlyingEnvelopeState | null;
   autoRotateEnabled: boolean;
   isModalOpen: boolean;
   reducedMotion: boolean;
   onAnchorsReady: (anchors: BranchAnchor[]) => void;
-  onHoverChange: (letter: LetterRecord | null) => void;
-  onSelectPlacement: (placement: ActiveLetterPlacement) => void;
-  onOpenComplete: (slug: string) => void;
-  onFlyingLanded: (letter: LetterRecord) => void;
+  onHoverChange: (envelope: TreeEnvelopeItem | null) => void;
+  onFocusEnvelopeChange?: (envelope: TreeEnvelopeItem | null) => void;
+  onSelectPlacement: (placement: EnvelopePlacement) => void;
+  onOpenComplete: (envelopeId: string) => void;
+  onFlyingLanded: (envelope: TreeEnvelopeItem) => void;
   onContextLost: () => void;
   onUserInteract?: () => void;
 }
 
 export default function ChristmasScene({
   quality,
-  letters,
-  highlightedSlug,
-  hoveredSlug,
-  openingSlug,
+  envelopes,
+  hoveredEnvelopeId,
+  focusedEnvelopeId,
+  openingEnvelopeId,
   focusAnchor,
-  flyingLetter,
+  flyingEnvelope,
   autoRotateEnabled,
   isModalOpen,
   reducedMotion,
   onAnchorsReady,
   onHoverChange,
+  onFocusEnvelopeChange,
   onSelectPlacement,
   onOpenComplete,
   onFlyingLanded,
@@ -62,7 +65,10 @@ export default function ChristmasScene({
   const [isTabHidden, setIsTabHidden] = useState(
     () => typeof document !== 'undefined' && document.hidden,
   );
+  const [internalFocusedId, setInternalFocusedId] = useState<string | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
+  const onContextLostRef = useRef(onContextLost);
+  onContextLostRef.current = onContextLost;
 
   const treeData = useMemo(() => generateTreeStructure(quality), [quality]);
 
@@ -71,15 +77,36 @@ export default function ChristmasScene({
   }, [treeData.letterAnchors, onAnchorsReady]);
 
   const placements = useMemo(
-    () => assignLettersToAnchors(letters, treeData.letterAnchors, highlightedSlug),
-    [letters, treeData.letterAnchors, highlightedSlug],
+    () => placeEnvelopesInSlots(envelopes, treeData.letterAnchors),
+    [envelopes, treeData.letterAnchors],
   );
 
-  // Exclude the currently flying letter from hanging prematurely until it lands
+  // Exclude the currently flying envelope from hanging prematurely until it lands
   const visiblePlacements = useMemo(() => {
-    if (!flyingLetter) return placements;
-    return placements.filter((p) => p.letter.slug !== flyingLetter.letter.slug);
-  }, [placements, flyingLetter]);
+    if (!flyingEnvelope) return placements;
+    return placements.filter((p) => p.envelope.id !== flyingEnvelope.envelope.id);
+  }, [placements, flyingEnvelope]);
+
+  useEffect(() => {
+    if (!internalFocusedId) return;
+    if (!visiblePlacements.some((p) => p.envelope.id === internalFocusedId)) {
+      setInternalFocusedId(null);
+    }
+  }, [internalFocusedId, visiblePlacements]);
+
+  const handleKeyboardFocusChange = useCallback(
+    (envelope: TreeEnvelopeItem | null) => {
+      if (envelope) {
+        setInternalFocusedId(envelope.id);
+      } else {
+        setInternalFocusedId(null);
+      }
+      onFocusEnvelopeChange?.(envelope);
+    },
+    [onFocusEnvelopeChange],
+  );
+
+  const effectiveFocusedId = focusedEnvelopeId ?? internalFocusedId;
 
   // Pause rendering when browser tab is hidden to conserve GPU and battery
   useEffect(() => {
@@ -116,12 +143,12 @@ export default function ChristmasScene({
       canvas.setAttribute('role', 'img');
       canvas.setAttribute(
         'aria-label',
-        'Cây thông Giáng sinh 3D tương tác với đèn dây ấm, quả châu, tuyết rơi và các phong bì thư treo trên cành. Kéo để xoay, cuộn để thu phóng, hoặc mở danh sách thư để xem bằng bàn phím.',
+        'Cây thông Giáng sinh 3D tương tác với đèn dây ấm, quả châu, tuyết rơi và các phong bì lời chúc treo trên cành. Kéo để xoay, cuộn để thu phóng, hoặc dùng phím Tab để chọn từng phong bì bằng bàn phím.',
       );
 
       const handleLost = (event: Event) => {
         event.preventDefault();
-        onContextLost();
+        onContextLostRef.current();
       };
       canvas.addEventListener('webglcontextlost', handleLost, false);
 
@@ -129,75 +156,84 @@ export default function ChristmasScene({
         canvas.removeEventListener('webglcontextlost', handleLost, false);
       };
     },
-    [quality.enableShadows, onContextLost],
+    [quality.enableShadows],
   );
 
   const bokehCount = quality.tier === 'high' ? 28 : quality.tier === 'medium' ? 18 : 10;
   // Drop GPU usage to 0% idle while any modal or tab panel covers the scene
-  const shouldPauseLoop = isModalOpen && !openingSlug && !flyingLetter;
+  const shouldPauseLoop = isModalOpen && !openingEnvelopeId && !flyingEnvelope;
 
   return (
-    <Canvas
-      shadows="percentage"
-      dpr={quality.dpr}
-      frameloop={isTabHidden ? 'never' : shouldPauseLoop ? 'demand' : 'always'}
-      camera={{ fov: 40, near: 0.1, far: 100, position: [0, 3.65, 14.0] }}
-      gl={{
-        antialias: quality.multisampling === 0,
-        powerPreference: 'default',
-        alpha: false,
-        stencil: false,
-        depth: true,
-      }}
-      onCreated={handleCreated}
-      className="h-full w-full touch-none select-none"
-      style={{ background: '#050914', display: 'block' }}
-    >
-      <WinterEnvironment
-        enableShadows={quality.enableShadows}
-        shadowMapSize={quality.shadowMapSize}
-        tier={quality.tier}
-      />
+    <div className="relative h-full w-full">
+      <Canvas
+        shadows="percentage"
+        dpr={quality.dpr}
+        frameloop={isTabHidden ? 'never' : shouldPauseLoop ? 'demand' : 'always'}
+        camera={{ fov: 40, near: 0.1, far: 100, position: [0, 3.65, 14.0] }}
+        gl={{
+          antialias: quality.multisampling === 0,
+          powerPreference: 'default',
+          alpha: false,
+          stencil: false,
+          depth: true,
+        }}
+        onCreated={handleCreated}
+        className="h-full w-full touch-none select-none"
+        style={{ background: '#050914', display: 'block' }}
+      >
+        <WinterEnvironment
+          enableShadows={quality.enableShadows}
+          shadowMapSize={quality.shadowMapSize}
+          tier={quality.tier}
+        />
 
-      <ProceduralTree data={treeData} enableShadows={quality.enableShadows} />
+        <ProceduralTree data={treeData} enableShadows={quality.enableShadows} />
 
-      <TreeDecorations
-        data={treeData}
-        reducedMotion={reducedMotion}
-        enableShadows={quality.enableShadows}
-        tier={quality.tier}
-      />
+        <TreeDecorations
+          data={treeData}
+          reducedMotion={reducedMotion}
+          enableShadows={quality.enableShadows}
+          tier={quality.tier}
+        />
 
-      <StarTopper height={treeData.height} reducedMotion={reducedMotion} />
+        <StarTopper height={treeData.height} reducedMotion={reducedMotion} />
 
-      <HangingLettersGroup
+        <HangingLettersGroup
+          placements={visiblePlacements}
+          hoveredEnvelopeId={hoveredEnvelopeId}
+          focusedEnvelopeId={effectiveFocusedId}
+          openingEnvelopeId={openingEnvelopeId}
+          reducedMotion={reducedMotion}
+          onHoverChange={onHoverChange}
+          onSelect={onSelectPlacement}
+          onOpenComplete={onOpenComplete}
+        />
+
+        <FlyingEnvelope
+          flying={flyingEnvelope}
+          reducedMotion={reducedMotion}
+          onLanded={onFlyingLanded}
+        />
+
+        <Snowfall count={quality.snowFlakes} reducedMotion={reducedMotion} />
+        <BokehLights count={bokehCount} reducedMotion={reducedMotion} />
+
+        <CameraRig
+          focusAnchor={focusAnchor}
+          autoRotateEnabled={autoRotateEnabled}
+          isModalOpen={isModalOpen}
+          reducedMotion={reducedMotion}
+          onUserInteract={onUserInteract}
+        />
+
+        <PostProcessingRig quality={quality} />
+      </Canvas>
+
+      <EnvelopeKeyboardControls
         placements={visiblePlacements}
-        hoveredSlug={hoveredSlug}
-        openingSlug={openingSlug}
-        reducedMotion={reducedMotion}
-        onHoverChange={onHoverChange}
         onSelect={onSelectPlacement}
-        onOpenComplete={onOpenComplete}
+        onFocusChange={handleKeyboardFocusChange}
       />
-
-      <FlyingEnvelope
-        flying={flyingLetter}
-        reducedMotion={reducedMotion}
-        onLanded={onFlyingLanded}
-      />
-
-      <Snowfall count={quality.snowFlakes} reducedMotion={reducedMotion} />
-      <BokehLights count={bokehCount} reducedMotion={reducedMotion} />
-
-      <CameraRig
-        focusAnchor={focusAnchor}
-        autoRotateEnabled={autoRotateEnabled}
-        isModalOpen={isModalOpen}
-        reducedMotion={reducedMotion}
-        onUserInteract={onUserInteract}
-      />
-
-      <PostProcessingRig quality={quality} />
-    </Canvas>
+    </div>
   );
 }

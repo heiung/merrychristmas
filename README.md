@@ -1,4 +1,4 @@
-# 🎄 Merry Christmas — Cây Thông Thư Giáng Sinh 3D
+# 🎄 Cây Thông Lời Chúc Giáng Sinh
 
 ![React 19](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)
 ![Vite 6](https://img.shields.io/badge/Vite-6-646CFF?logo=vite&logoColor=white)
@@ -7,252 +7,349 @@
 ![Supabase](https://img.shields.io/badge/Supabase-Postgres%20%2B%20RLS-3FCF8E?logo=supabase&logoColor=white)
 ![Vercel](https://img.shields.io/badge/Deploy-Vercel-000000?logo=vercel&logoColor=white)
 
-Ứng dụng web tương tác 3D cho phép người dùng **viết thư Giáng sinh tiếng Việt**, chọn **6 mẫu giấy & phong bì thủ công**, gửi lên **cây thông tuyết 3D** với hiệu ứng phong bì bay mượt mà và chia sẻ cho người thương qua một đường dẫn riêng (`/thu/<slug>`).
+Ứng dụng web 3D cho mùa Giáng sinh: một **Chủ cây** tạo **Cây** của riêng mình và gửi **Link mời** cho bạn bè. **Khách** mở Link mời, chọn một trong 6 **Mẫu giấy** và treo **Lời chúc** đã **Niêm phong** lên cành thông. Chỉ Chủ cây mới được mở đọc các Lời chúc — và chỉ từ đúng **Giờ mở** trở đi.
+
+> Thuật ngữ miền của dự án được định nghĩa tại [`GLOSSARY.md`](GLOSSARY.md) và quyết định nhận diện Chủ cây không tài khoản tại [`docs/adr/0001-device-bound-ownership-no-accounts.md`](docs/adr/0001-device-bound-ownership-no-accounts.md).
 
 ---
 
-## ✨ Xem Demo Trực Tiếp
+## ✨ Luồng Sử Dụng & Tính Năng Chính
 
-### 1. Live Demo trên GitHub Pages (chế độ tĩnh — không cần backend)
-- **Trang chủ cây thông 3D:** https://heiung.github.io/merrychristmas/
-- **Mở nhanh thư mẫu:**
-  - [Mẫu Nhung Đỏ — gửi Minh Anh](https://heiung.github.io/merrychristmas/thu/sample-velvet-01)
-  - [Mẫu Họa Tiết Tuyết — gửi Hoàng Nam](https://heiung.github.io/merrychristmas/thu/sample-snow-03)
-  - [Mẫu Giấy Giả Da Cổ — gửi Chính mình của năm sau](https://heiung.github.io/merrychristmas/thu/sample-parchment-06)
+- **Chủ cây tạo Cây (`/`):**
+  - Nhập tên Chủ cây (1–60 ký tự), **Lời nhắn** tùy chọn cho Khách (tối đa 300 ký tự) và chọn ngày mở (mặc định 25/12 sắp tới; hợp lệ từ ngày mai đến tối đa 1 năm). **Giờ mở** là `00:00` ngày đã chọn theo múi giờ lúc tạo và không đổi được sau khi tạo.
+  - Tạo xong nhận một **Link mời** (`/cay/<slug>`) để gửi cho mọi người, và một **Link chủ cây** dự phòng (`/cay/<slug>#chu-cay=<ownerSecret>`) để tự lưu phòng khi đổi trình duyệt hoặc thiết bị.
+  - Tự cảnh báo khi phát hiện trình duyệt trong app (Zalo, Messenger, Facebook, Instagram, TikTok…) để Chủ cây lưu lại Link chủ cây.
+  - Trang chủ hiển thị danh sách **"Cây của tôi"** dựa trên cookie Chủ cây của thiết bị hiện tại (không dùng `localStorage`).
+- **Khách treo Lời chúc (`/cay/<slug>`):**
+  - Khách thấy Cây 3D cùng các phong bì Niêm phong và Lời nhắn của Chủ cây, chọn 1 trong 6 **Mẫu giấy** (`kraft`, `ivory-gold`, `snowfall`, `velvet-red`, `forest-green`, `parchment`), ký tên hoặc chọn ẩn danh (*"Một người bí mật"*), viết Lời chúc tối đa 5.000 ký tự.
+  - Mỗi Cây treo tối đa **14 Lời chúc** ở các vị trí cành cố định (khi đủ 14 là **Cây đầy**); mỗi thiết bị gửi tối đa **2 Lời chúc** cho cùng một Cây.
+  - Khách không bao giờ đọc được nội dung Lời chúc của bất kỳ ai (kể cả sau Giờ mở) và không sửa hay xóa được sau khi gửi.
+- **Chủ cây đếm ngược & mở đọc (`/cay/<slug>`):**
+  - Trước Giờ mở: thấy đồng hồ đếm ngược neo theo giờ máy chủ (`unlockAt - serverNow`) và câu chờ. Khi đếm ngược về 0, giao diện tự chuyển sang **"🎉 Cây đã mở"** mà không cần tải lại trang.
+  - Từ Giờ mở trở đi: phong bì **Chưa đọc** nhấp nháy chậm trên Cây 3D (hoặc phát sáng tĩnh khi bật `prefers-reduced-motion`). Mở đọc sẽ lưu trạng thái đã đọc trên máy chủ để đồng bộ giữa mọi thiết bị của Chủ cây.
+  - Mở **Link chủ cây** trên trình duyệt khác sẽ xác thực bí mật qua API, đặt cookie Chủ cây `HttpOnly` và tự xóa đoạn `#chu-cay=...` khỏi thanh địa chỉ.
+- **3D, trợ năng & chế độ dự phòng 2D:**
+  - Cảnh thông Giáng sinh & sân tuyết 3D dựng bằng Three.js + React Three Fiber, tự điều chỉnh cấu hình theo GPU, có nhạc hộp nhạc Web Audio và nút bật/tắt tự xoay.
+  - Điều hướng phong bì hoàn toàn bằng bàn phím (`Tab` / `Enter` / `Escape`) cùng chế độ 2D dự phòng ([`NoWebGLFallback`](src/components/NoWebGLFallback.tsx)) khi thiết bị không hỗ trợ WebGL hoặc mất ngữ cảnh đồ họa.
+  - Các đường dẫn `/thu/...` của phiên bản cũ tự động chuyển hướng về trang chủ `/`.
 
-> **Kích hoạt Live Demo sau khi push lần đầu:** Vào **Repository → Settings → Pages → Build and deployment → Source**, chọn **GitHub Actions**. Workflow [`.github/workflows/deploy-demo.yml`](.github/workflows/deploy-demo.yml) sẽ tự động build bản tĩnh (`VITE_BASE_PATH=/merrychristmas/` + `VITE_DEMO_STATIC=true`) và xuất bản mỗi khi có commit mới lên nhánh `main`.
+---
 
-| Chế độ | Tính năng khả dụng |
-| --- | --- |
-| **Demo tĩnh (GitHub Pages)** | Đầy đủ cảnh cây thông 3D, sân tuyết, nhạc hộp nhạc, 6 thư mẫu, trình soạn thư, hiệu ứng phong bì bay & mở thư. Thư mới được lưu trong `localStorage` trên trình duyệt hiện tại. |
-| **Production đầy đủ (Vercel + Supabase)** | Toàn bộ tính năng trên **+ lưu thư vĩnh viễn trên Postgres**, mở liên kết `/thu/<slug>` **chéo thiết bị**, giới hạn tốc độ gửi phía server (băm IP có muối) và bảo mật RLS. |
+## 💻 Chạy Phát Triển Trên Máy (Local Dev)
 
-### 2. Deploy 1-click lên Vercel (chế độ Production đầy đủ)
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/heiung/merrychristmas&env=SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY,RATE_LIMIT_SALT)
+Không cần cấu hình Supabase hay bật Docker. Khi chưa khai báo `SUPABASE_URL` và `SUPABASE_SERVICE_ROLE_KEY`, plugin [`vite-plugins/localApiPlugin.ts`](vite-plugins/localApiPlugin.ts) dùng **cùng một lõi API** với production trên Vercel, kết nối Postgres nhúng (`@electric-sql/pglite`) và tự động chạy toàn bộ SQL migration trong `supabase/migrations/`.
 
-### 3. Chạy thử ngay trên máy (không cần cấu hình Supabase)
 ```bash
-git clone https://github.com/heiung/merrychristmas.git
-cd merrychristmas
 npm install
 npm run dev
 ```
-Mở `http://localhost:5173/`. Khi chưa khai báo `SUPABASE_URL`, plugin [`vite-plugins/localLettersApi.ts`](vite-plugins/localLettersApi.ts) tự động cung cấp API giả lập cục bộ và lưu thư vào tệp `.local-letters.json` (đã nằm trong `.gitignore`).
 
-### Ảnh minh họa giao diện
-> *Lưu ý: Bộ ảnh dưới đây được chụp từ bản kiểm thử tự động trước vòng tinh chỉnh logo `Merry Christmas`, thanh tab kính trong suốt và bối cảnh sân tuyết mới (hãy mở link Live Demo hoặc chạy local để xem giao diện mới nhất).*
+Mở `http://localhost:5173/`.
 
-| Cây thông 3D toàn màn hình | Đọc thư không viền — Nhung Đỏ |
-| :---: | :---: |
-| ![Cây thông 3D toàn màn hình](docs/screenshots/hero-tree.png) | ![Thư Nhung Đỏ không viền](docs/screenshots/letter-velvet.png) |
-| **Đọc thư không viền — Giấy Giả Da Cổ** | **Giao diện đọc thư trên Mobile (390×844)** |
-| ![Thư Giấy Giả Da Cổ không viền](docs/screenshots/letter-parchment.png) | ![Giao diện đọc thư trên di động](docs/screenshots/mobile-reader.png) |
+- Dữ liệu dev mặc định được lưu bền vững tại thư mục `.pglite-dev/` (đã nằm trong `.gitignore`).
+- Muốn chạy dữ liệu trong RAM (xóa sạch khi tắt server):
+  - **macOS / Linux:** `LOCAL_DB_DIR=memory npm run dev`
+  - **Windows PowerShell:** `$env:LOCAL_DB_DIR="memory"; npm run dev`
+- Muốn nối trực tiếp tới dự án Supabase khi dev local, tạo tệp `.env` từ [`.env.example`](.env.example) và điền đủ biến môi trường rồi chạy `npm run dev` (hoặc `npx vercel dev`).
 
 ---
 
-## 🌟 Tính Năng Chính
+## 🧪 Kiểm Thử Tự Động (Unit, Integration & E2E)
 
-- **Cây thông & sân tuyết 3D sắc nét (Three.js + React Three Fiber):**
-  - Cây thông dựng procedural nhiều tầng cành, lá kim `InstancedMesh`, tuyết phủ theo pháp tuyến + ụ tuyết đầu cành, dây đèn fairy nhấp nháy bất đồng bộ, bóng cầu thủy tinh/kim loại phản chiếu, kẹo gậy, nơ nhung, quả thông và ngôi sao đỉnh phát sáng.
-  - Sân tuyết với texture `512×512`, lối đi lát đá phủ sương uốn lượn, 7 hộp quà quanh tán thông, 3 đèn lồng sắt thắp nến ấm, hàng rào gỗ phủ tuyết và rừng thông xa ôm chân trời.
-  - Điều khiển camera mượt: xoay có damping, tự xoay nhẹ khi nhàn rỗi, **zoom theo vị trí con trỏ chuột (desktop)** và **chụm/lia 2 ngón (mobile)**.
-  - Tự động điều chỉnh cấu hình theo GPU (`high` / `medium` / `low`), giới hạn `DPR ≤ 2`, tắt chuyển động thừa theo `prefers-reduced-motion` và có giao diện dự phòng [`NoWebGLFallback`](src/components/NoWebGLFallback.tsx) khi không có WebGL.
-- **6 mẫu thư & phong bì 3D đồng bộ:**
-  - `Kraft Vintage`, `Trắng Viền Vàng`, `Họa Tiết Tuyết`, `Nhung Đỏ`, `Xanh Rừng`, `Giấy Giả Da Cổ` (đủ dấu tiếng Việt với các font `Be Vietnam Pro`, `Cormorant Garamond`, `Dancing Script`, `Space Grotesk`).
-  - Phong bì 3D cấu trúc rỗng có dây ruy băng/dây gai, nơ, dấu sáp hoặc charm bông tuyết/quả thông, thẻ tên người gửi đung đưa; mở nắp liền mạch để lá thư trượt lên.
-  - Giao diện đọc thư **không viền (frameless)** nổi trực tiếp trên nền cây mờ ảo.
-- **Giao diện tối giản kiểu kính trong suốt:**
-  - Logo **Merry Christmas** có trang trí nhánh lá nhựa ruồi, ngôi sao vàng và bông tuyết; thanh 4 tab kính trong suốt (`Cây thông 3D`, `Danh sách thư`, `Mẫu thư`, `Cách gửi`) — trên điện thoại tự đưa xuống cạnh dưới để dễ bấm bằng ngón cái.
-  - Nhạc hộp nhạc Giáng sinh tạo bằng Web Audio (mặc định tắt đến khi người dùng bật).
+Dự án có bộ kiểm thử ba mức, chạy trực tiếp trên Windows / macOS / Linux mà không cần Docker, và chạy tự động qua GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) cho mọi push lên `feature/tree-wishes` và mọi Pull Request.
 
----
+| Lệnh | Phạm vi |
+| --- | --- |
+| `npm run test:unit` | Unit tests cho luật nghiệp vụ thuần trong `tests/unit/` (ngày mở, múi giờ, câu chờ, validate Cây & Lời chúc, xếp chỗ treo, cookie, route, fallback 2D…) |
+| `npm run test:integration` | Integration tests gọi HTTP thật tới `/api/*`, kiểm thử `PgStore` & `SupabaseStore`, Vercel adapter và áp toàn bộ `supabase/migrations/001`–`005` lên Postgres nhúng tạo mới (`@electric-sql/pglite`) |
+| `npm test` | Chạy toàn bộ **unit** + **integration** tests (Vitest) |
+| `npm run test:e2e` | E2E bằng Playwright Chromium với WebGL phần mềm (SwiftShader), nhiều phiên cookie độc lập cho Chủ cây & Khách, dịch đồng hồ máy chủ và giả lập trình duyệt Zalo |
+| `npm run typecheck` | Kiểm tra kiểu TypeScript (`tsc --noEmit`) |
+| `npm run build` | Đóng gói bản production bằng Vite vào `dist/` |
 
-## 🧰 Công Nghệ Sử Dụng
+Lần đầu chạy E2E trên máy mới, cài trình duyệt Chromium cho Playwright một lần:
 
-- **Frontend:** React 19, Vite 6, TypeScript 5.9, Tailwind CSS v4, Lucide Icons
-- **3D & Hiệu ứng:** `three`, `@react-three/fiber`, `@react-three/drei`, `@react-three/postprocessing` (Bloom chặt trên đèn/sao, ACES Filmic, Vignette — không dùng DOF/film grain)
-- **Kiểm tra dữ liệu:** `zod` (dùng chung cho cả client và server tại [`shared/letterValidation.ts`](shared/letterValidation.ts))
-- **Backend Production:** Vercel Serverless Functions (`api/`) + Supabase Postgres (Row Level Security + RPC chống truy vấn trực tiếp bảng)
+```bash
+npx playwright install chromium
+npm run test:e2e
+```
+
+Kiểm tra nhanh toàn bộ trước khi commit:
+
+```bash
+npm run typecheck
+npm run build
+npm test
+npm run test:e2e
+```
 
 ---
 
 ## 📁 Cấu Trúc Dự Án
 
 ```text
-merrychristmas/
+christmas-tree/
 ├── .github/workflows/
-│   └── deploy-demo.yml              # Tự động build & deploy bản demo lên GitHub Pages
+│   └── ci.yml                          # CI: typecheck, build, unit, integration & E2E
 ├── api/
-│   ├── letters.ts                   # POST /api/letters (validate, rate-limit, insert slug)
-│   └── letters/[slug].ts            # GET /api/letters/:slug (đọc 1 lá thư theo slug)
-├── docs/screenshots/                # Ảnh minh họa hiển thị trong README
-├── public/assets/letters/           # 12 ảnh nền thiệp & phong bì (6 mẫu × 2 mặt)
+│   ├── me/trees.ts                     # GET /api/me/trees
+│   ├── trees.ts                        # POST /api/trees
+│   └── trees/
+│       ├── [slug].ts                   # GET /api/trees/:slug
+│       └── [slug]/
+│           ├── claim.ts                # POST /api/trees/:slug/claim
+│           ├── wishes.ts               # POST /api/trees/:slug/wishes
+│           └── wishes/[id].ts          # GET /api/trees/:slug/wishes/:id
+├── docs/adr/
+│   └── 0001-device-bound-ownership-no-accounts.md
+├── public/assets/letters/              # 12 ảnh nền giấy & phong bì (6 Mẫu giấy × 2 mặt)
+├── server/
+│   ├── adapters/                       # node.ts (Vite dev/preview) & vercel.ts (Vercel Functions)
+│   ├── db/                             # ApiStore, migrations.ts, pgStore.ts, pgliteStore.ts, supabaseStore.ts
+│   ├── handlers/                       # trees.ts, wishes.ts, readWish.ts, claimTree.ts, myTrees.ts, testClock.ts
+│   ├── app.ts                          # Router API dùng chung cho dev và production
+│   ├── clock.ts                        # Đồng hồ máy chủ (hỗ trợ dịch giờ chỉ khi chạy test)
+│   ├── cookies.ts                      # Parse & serialize cookie HttpOnly; Secure; SameSite=Lax
+│   ├── deviceCookies.ts                # Cookie thiết bị `ct_device` cho giới hạn 2 Lời chúc/Cây
+│   ├── http.ts                         # Đọc JSON tối đa 32 KB & response mặc định Cache-Control: no-store
+│   ├── ownerCookies.ts                 # Cookie đa Cây `ct_owners` cho Chủ cây
+│   ├── rateLimit.ts                    # Giới hạn tốc độ theo IP băm muối
+│   └── security.ts                     # Sinh token ngẫu nhiên, SHA-256, so sánh thời gian hằng số
 ├── shared/
-│   └── letterValidation.ts          # Schema Zod, sanitizer Unicode NFC & hằng giới hạn
+│   ├── templates.ts                    # 6 Mẫu giấy hợp lệ & type guard
+│   ├── treeDates.ts                    # Tính Giờ mở theo múi giờ IANA & kiểm tra ngày hợp lệ
+│   ├── treePresentation.ts             # Câu chờ & bộ đếm ngược neo giờ máy chủ
+│   └── treeValidation.ts               # Schema Zod & sanitizer Unicode NFC dùng chung client/server
 ├── src/
-│   ├── components/                  # HudOverlay, TabPanels, Composer, LetterReader, ShareLink...
-│   ├── data/                        # templates.ts (6 mẫu), sampleLetters.ts (6 thư mẫu)
-│   ├── hooks/                       # useReducedMotion.ts
-│   ├── lib/                         # lettersApi.ts, soundEngine.ts, fontLoader.ts
-│   └── three/                       # Cây thông, sân tuyết, phong bì 3D, camera, postprocessing
+│   ├── components/                     # CreateTreeFlow, TreePage, WishComposerModal, WishReaderModal, MyTreesList, NoWebGLFallback...
+│   ├── data/templates.ts               # Cấu hình 6 Mẫu giấy & phong bì
+│   ├── hooks/                          # useReducedMotion.ts, useTreeEnvelopeFlow.ts
+│   ├── lib/                            # appRoute.ts, treesApi.ts, ownerLinkHash.ts, inAppBrowser.ts, soundEngine.ts...
+│   ├── three/                          # Cây thông 3D, sân tuyết, 14 cành treo cố định, phong bì 3D & hiệu ứng Chưa đọc
+│   └── types/scene.ts                  # Kiểu dữ liệu hiển thị cho cảnh 3D
 ├── supabase/migrations/
-│   └── 001_create_letters.sql       # Schema bảng letters, api_rate_limits, RLS & RPC
-├── vite-plugins/
-│   └── localLettersApi.ts           # API giả lập cục bộ cho npm run dev / preview
-├── .env.example                     # Mẫu biến môi trường
-├── vercel.json                      # Rewrite SPA & header bảo mật
-└── vite.config.ts                   # Hỗ trợ VITE_BASE_PATH cho subpath demo
+│   ├── 001_create_letters.sql          # Bảng & RPC chống spam api_rate_limits (và schema cũ)
+│   ├── 002_create_trees.sql            # Bảng public.trees & RLS
+│   ├── 003_create_wishes.sql           # Bảng public.wishes, RLS & RPC public.insert_wish nguyên tử
+│   └── 004_drop_legacy_letters.sql     # Xóa bảng thư cũ, hàm cũ & dữ liệu chống spam cũ
+├── tests/                              # unit/, integration/, e2e/, helpers/
+├── vite-plugins/localApiPlugin.ts      # Middleware gắn lõi API + PGlite vào Vite dev/preview
+├── .env.example                        # Mẫu biến môi trường production
+├── GLOSSARY.md                         # Từ điển thuật ngữ miền
+└── vercel.json                         # SPA rewrite cho /cay/:slug & header bảo mật
 ```
 
 ---
 
-## 🛠️ Hướng Dẫn Hoàn Thiện Backend Để Chạy Production
+## 🚀 Hướng Dẫn Deploy Production (Supabase + Vercel)
 
-Phần frontend, API serverless, validate dữ liệu và file SQL migration **đã sẵn sàng trong repo**. Bạn chỉ cần thực hiện 5 bước dưới đây để hệ thống hoạt động đầy đủ trên môi trường thật (lưu thư bền vững, chia sẻ link chéo thiết bị, chống spam).
+Ứng dụng cần backend để Khách và Chủ cây tương tác chéo thiết bị và khóa nội dung Lời chúc trước Giờ mở. Production chạy trên **Vercel** (Frontend + Serverless Functions trong `api/`) và **Supabase Postgres**.
 
-### Bước 1: Tạo dự án Supabase & lấy API Keys
-1. Truy cập [https://supabase.com](https://supabase.com), đăng nhập và bấm **New project**.
-2. Chọn vùng máy chủ gần người dùng (ví dụ: **Southeast Asia (Singapore)**) và đặt mật khẩu database mạnh.
-3. Sau khi dự án khởi tạo xong, vào **Project Settings → API** và sao chép 2 giá trị sau:
-   - **Project URL** → dùng cho `SUPABASE_URL`
-   - **`service_role` secret key** → dùng cho `SUPABASE_SERVICE_ROLE_KEY`
+### Bước 1: Tạo dự án Supabase & lấy khóa API
+1. Đăng nhập [https://supabase.com](https://supabase.com) và tạo **New project** (khuyến nghị vùng **Southeast Asia (Singapore)**).
+2. Vào **Project Settings → API** và sao chép:
+   - **Project URL** → `SUPABASE_URL`
+   - **`service_role` secret key** → `SUPABASE_SERVICE_ROLE_KEY`
 
-> **⚠️ Cảnh báo bảo mật:** Tuyệt đối **không** thêm tiền tố `VITE_` vào `SUPABASE_SERVICE_ROLE_KEY` hay `RATE_LIMIT_SALT`, và **không** commit tệp `.env` lên GitHub. Hai biến này chỉ được sử dụng phía server trong thư mục `api/`.
+> **⚠️ Bảo mật:** Tuyệt đối không gắn tiền tố `VITE_` cho bất kỳ khóa bí mật nào và không commit tệp `.env`. Mọi bảng đều bật **RLS** và thu hồi quyền trực tiếp từ `public`, `anon`, `authenticated`; chỉ API phía server dùng `service_role`.
 
-### Bước 2: Chạy SQL Migration tạo bảng, RLS và RPC
-Tệp migration nằm tại [`supabase/migrations/001_create_letters.sql`](supabase/migrations/001_create_letters.sql).
+### Bước 2: Chạy SQL Migrations (`001` → `005`)
+Chạy lần lượt cả 5 tệp trong `supabase/migrations/` theo đúng thứ tự:
 
-**Cách A — Dùng Supabase SQL Editor (nhanh nhất):**
-1. Trong bảng điều khiển Supabase, mở mục **SQL Editor → New query**.
-2. Sao chép toàn bộ nội dung tệp [`supabase/migrations/001_create_letters.sql`](supabase/migrations/001_create_letters.sql) dán vào khung soạn thảo.
-3. Bấm **Run** và xác nhận chạy thành công (`Success. No rows returned`).
+1. [`supabase/migrations/001_create_letters.sql`](supabase/migrations/001_create_letters.sql) — khởi tạo bảng `public.api_rate_limits` và hàm nguyên tử `public.check_and_increment_rate_limit`.
+2. [`supabase/migrations/002_create_trees.sql`](supabase/migrations/002_create_trees.sql) — tạo bảng `public.trees`, ràng buộc toàn vẹn và bật RLS.
+3. [`supabase/migrations/003_create_wishes.sql`](supabase/migrations/003_create_wishes.sql) — tạo bảng `public.wishes`, ràng buộc unique `(tree_id, slot)` và RPC `public.insert_wish` khóa dòng `FOR UPDATE` để cấp chỗ 0–13 nguyên tử.
+4. [`supabase/migrations/004_drop_legacy_letters.sql`](supabase/migrations/004_drop_legacy_letters.sql) — **xóa vĩnh viễn** bảng `public.letters`, hàm `public.get_letter_by_slug` và dữ liệu cũ trong `public.api_rate_limits` (giữ nguyên bảng và hàm chống spam).
+5. [`supabase/migrations/005_grant_service_role.sql`](supabase/migrations/005_grant_service_role.sql) — cấp rõ quyền bảng cho `service_role` (dự án Supabase mới không còn tự cấp; thiếu bước này mọi API đọc/ghi Cây đều lỗi 500).
 
-**Cách B — Dùng Supabase CLI:**
+**Cách A — Supabase SQL Editor:** Mở **SQL Editor → New query**, lần lượt dán và chạy từng tệp `001` → `005`.
+
+**Cách B — Supabase CLI:**
 ```bash
 npx supabase login
 npx supabase link --project-ref <YOUR_PROJECT_REF>
 npx supabase db push
 ```
 
-Migration sẽ thiết lập:
-- Bảng `public.letters` (`id`, `slug` unique 12–32 ký tự base64url, `sender` ≤ 60, `recipient` ≤ 60, `body` ≤ 1000, `template` ∈ 6 mẫu hợp lệ, `created_at`).
-- Bật **Row Level Security (RLS)** và thu hồi toàn bộ quyền truy cập trực tiếp bảng từ `public`, `anon`, `authenticated`.
-- RPC `public.get_letter_by_slug(p_slug text)` (`SECURITY DEFINER`) chỉ trả về đúng 1 lá thư khớp `slug`.
-- Bảng `public.api_rate_limits` chỉ lưu mã băm SHA-256 có muối (`key_hash`), **không lưu IP thô**.
-- RPC `public.check_and_increment_rate_limit(p_key_hash, p_limit, p_window_seconds)` dùng kiểm đếm nguyên tử (chỉ cấp quyền thực thi cho `service_role`).
+### Bước 3: Sinh chuỗi muối `RATE_LIMIT_SALT` và `DEVICE_HASH_SALT`
+Chạy lệnh sau **hai lần** để tạo hai chuỗi ngẫu nhiên 32 byte (64 ký tự hex) khác nhau:
 
-### Bước 3: Tạo khóa bí mật `RATE_LIMIT_SALT`
-Chạy một trong hai lệnh sau để sinh chuỗi ngẫu nhiên 32 byte (64 ký tự hex):
-
-- **Node.js (đa nền tảng):**
-  ```bash
-  node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-  ```
-- **Windows PowerShell:**
-  ```powershell
-  $bytes = New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); ($bytes | ForEach-Object { $_.ToString("x2") }) -join ""
-  ```
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
 
 ### Bước 4: Cấu hình biến môi trường & Deploy lên Vercel
-1. Truy cập [https://vercel.com/new](https://vercel.com/new) và import repository `https://github.com/heiung/merrychristmas`.
-2. Giữ nguyên cấu hình Framework Preset là **Vite** (Build Command: `npm run build`, Output Directory: `dist`). Tệp [`vercel.json`](vercel.json) đã cấu hình sẵn SPA rewrite cho `/thu/:slug` và các header bảo mật (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`).
-3. Vào **Settings → Environment Variables** và thêm các biến theo mẫu [`.env.example`](.env.example):
+1. Import repository vào [https://vercel.com/new](https://vercel.com/new) với Framework Preset **Vite** (`npm run build`, Output Directory: `dist`). Tệp [`vercel.json`](vercel.json) đã cấu hình sẵn SPA rewrite cho `/cay/:slug` và các header bảo mật (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`).
+2. Vào **Settings → Environment Variables** và thêm đủ 4 biến theo [`.env.example`](.env.example):
 
 | Biến môi trường | Bắt buộc | Nơi dùng | Mô tả |
 | --- | :---: | --- | --- |
 | `SUPABASE_URL` | ✅ | Server (`api/`) | URL dự án Supabase (`https://<project-ref>.supabase.co`) |
-| `SUPABASE_SERVICE_ROLE_KEY` | ✅ | Server (`api/`) | Khóa bí mật `service_role` để API ghi/đọc bảng đã khóa RLS |
-| `RATE_LIMIT_SALT` | ✅ | Server (`api/`) | Chuỗi ngẫu nhiên 32 byte dùng băm IP theo ngày |
-| `VITE_SUPABASE_URL` | ⚪ | Client (tùy chọn) | Chỉ cần nếu sau này bạn muốn gọi RPC đọc trực tiếp ở phía client |
-| `VITE_SUPABASE_ANON_KEY` | ⚪ | Client (tùy chọn) | Chỉ cần đi kèm `VITE_SUPABASE_URL` |
+| `SUPABASE_SERVICE_ROLE_KEY` | ✅ | Server (`api/`) | Khóa `service_role` để API truy cập bảng đã khóa RLS |
+| `RATE_LIMIT_SALT` | ✅ | Server (`api/`) | Muối 32 byte băm IP theo ngày UTC (không lưu IP thô) |
+| `DEVICE_HASH_SALT` | ✅ | Server (`api/`) | Muối 32 byte băm mã thiết bị `ct_device` |
 
-4. Bấm **Deploy** (hoặc **Redeploy** nếu bạn vừa thêm biến môi trường).
+3. Bấm **Deploy** (hoặc **Redeploy** sau khi cập nhật biến môi trường).
 
-> **Chạy thử Production API ngay trên máy (tùy chọn):** Tạo tệp `.env` từ `.env.example`, điền 3 biến bắt buộc rồi chạy `npx vercel dev`.
+### Bước 5 (Tùy chọn): Dọn bản ghi chống spam định kỳ
+Nếu đã bật extension `pg_cron` trên Supabase, có thể lên lịch dọn bản ghi hết hạn trong `public.api_rate_limits`:
 
-### Bước 5: Kiểm thử API & luồng đầu-cuối trên Production
-Thay `<DOMAIN>` bằng tên miền Vercel của bạn (ví dụ: `merrychristmas.vercel.app`):
-
-**Kiểm tra tạo thư (`POST /api/letters` → kỳ vọng `201 Created`):**
-```bash
-curl -i -X POST "https://<DOMAIN>/api/letters" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "recipient": "Minh Anh",
-    "sender": "Bảo Khang",
-    "template": "velvet-red",
-    "body": "Chúc bạn mùa Giáng sinh an lành và ấm áp!"
-  }'
+```sql
+select cron.schedule(
+  'cleanup-api-rate-limits',
+  '0 3 * * *',
+  $$delete from public.api_rate_limits where window_start < now() - interval '2 days';$$
+);
 ```
-
-**PowerShell (`Invoke-RestMethod`):**
-```powershell
-$res = Invoke-RestMethod -Method Post -Uri "https://<DOMAIN>/api/letters" -ContentType "application/json; charset=utf-8" -Body '{"recipient":"Minh Anh","sender":"Bảo Khang","template":"velvet-red","body":"Chúc bạn mùa Giáng sinh an lành!"}'
-$slug = $res.letter.slug
-Invoke-RestMethod -Method Get -Uri "https://<DOMAIN>/api/letters/$slug"
-```
-
-**Danh sách kiểm tra nhanh:**
-- `POST /api/letters` hợp lệ → trả về `201` kèm `letter.slug`.
-- `GET /api/letters/<slug>` → trả về `200` kèm nội dung lá thư.
-- `GET /api/letters/khong-ton-tai-123` → trả về `404`.
-- `POST /api/letters` thiếu trường / sai mẫu → trả về `400`.
-- Gửi quá **10 lần / 15 phút / IP** → trả về `429` kèm header `Retry-After: 900`.
-- Mở `https://<DOMAIN>/thu/<slug>` trên **cửa sổ ẩn danh hoặc điện thoại khác** → cây thông tự xoay đến đúng phong bì và hiện thẻ chào tên người gửi/nhận.
-
-### Bước 6 (Tùy chọn): Bảo trì & Xử lý lỗi thường gặp
-
-- **Tự động dọn bản ghi rate-limit cũ** (nếu đã bật extension `pg_cron` trong Supabase):
-  ```sql
-  select cron.schedule(
-    'cleanup-api-rate-limits',
-    '0 3 * * *',
-    $$delete from public.api_rate_limits where window_start < now() - interval '2 days';$$
-  );
-  ```
-- **Gắn tên miền riêng:** Vào **Vercel → Project Settings → Domains** để trỏ domain cá nhân; `buildShareUrl()` tự động lấy `window.location.origin`.
-- **Xử lý lỗi nhanh:**
-  - `503 Service Unavailable`: Thiếu `SUPABASE_URL` hoặc `SUPABASE_SERVICE_ROLE_KEY` trên Vercel (nhớ Redeploy sau khi thêm biến).
-  - `500 Internal Server Error` khi gửi thư: Chưa chạy file `001_create_letters.sql` nên thiếu bảng `api_rate_limits` hoặc hàm `check_and_increment_rate_limit`.
-  - `429 Too Many Requests`: Đã chạm ngưỡng 10 thư / 15 phút / IP (chờ 15 phút hoặc xóa dòng tương ứng trong `public.api_rate_limits` khi test).
 
 ---
 
-## 📡 Tham Khảo API
+## 📡 Tài Liệu API
 
-### `POST /api/letters`
-Tạo mới một lá thư và trả về `slug` ngẫu nhiên 12 byte base64url (16 ký tự).
+Tất cả các endpoint nằm trong `api/` và dùng chung lõi xử lý trong `server/`:
+- **Bảo mật & bộ nhớ đệm:** Mọi phản hồi đều đặt `Cache-Control: no-store` và `X-Content-Type-Options: nosniff`; các endpoint phụ thuộc cookie đặt thêm `Vary: Cookie`.
+- **Giới hạn kích thước body:** Tối đa `32 KB` UTF-8 (`413 Payload Too Large` nếu vượt quá).
+- **Cookie phía máy chủ:** `ct_owners` (lưu tối đa 64 Cây thuộc Chủ cây) và `ct_device` (định danh thiết bị Khách) đều đặt `HttpOnly; SameSite=Lax; Path=/; Max-Age=34560000` (400 ngày) và thêm `Secure` trên HTTPS / production.
+- **Lưu ý bảo mật:** Nội dung Lời chúc chỉ rời máy chủ ở `GET /api/trees/:slug/wishes/:id` khi **đồng thời** có cookie Chủ cây hợp lệ và `serverNow >= unlockAt`. `device_hash` và `owner_secret_hash` không bao giờ trả ra qua API.
 
-- **Giới hạn payload:** Tối đa `16 KB` (vượt quá trả về `413`).
-- **Giới hạn tốc độ:** `10` yêu cầu / `15` phút / địa chỉ IP băm muối (`429`).
-- **Ràng buộc dữ liệu** (kiểm tra & lọc HTML/ký tự điều khiển qua Zod, giữ nguyên Unicode NFC tiếng Việt):
-  - `recipient`: bắt buộc, 1–60 ký tự
-  - `sender`: bắt buộc, 1–60 ký tự
-  - `body`: bắt buộc, 1–1000 ký tự
-  - `template`: `kraft` | `ivory-gold` | `snowfall` | `velvet-red` | `forest-green` | `parchment`
-
-**Phản hồi `201 Created`:**
-```json
-{
-  "letter": {
-    "slug": "xK9pQ2mR7nV4wL8z",
-    "sender": "Bảo Khang",
-    "recipient": "Minh Anh",
-    "body": "Chúc bạn mùa Giáng sinh an lành và ấm áp!",
-    "template": "velvet-red",
-    "created_at": "2026-12-19T10:30:00.000Z"
+### 1. `POST /api/trees` — Tạo Cây mới
+- **Rate limit:** `10` lần / `15` phút / IP băm muối (`429`, `Retry-After: 900`).
+- **Request body (JSON):**
+  - `ownerName`: chuỗi bắt buộc, 1–60 ký tự (chuẩn hóa NFC, bỏ ký tự điều khiển và `<>`).
+  - `greeting`: chuỗi tùy chọn, 0–300 ký tự.
+  - `unlockDate`: chuỗi `YYYY-MM-DD`, phải sau hôm nay và không quá 1 năm theo múi giờ `timeZone`.
+  - `timeZone`: tên múi giờ IANA hợp lệ (ví dụ `"Asia/Ho_Chi_Minh"`).
+- **Phản hồi `201 Created`** (kèm `Set-Cookie: ct_owners=...`):
+  ```json
+  {
+    "tree": {
+      "slug": "xK9pQ2mR7nV4wL8z",
+      "ownerName": "Bảo Khang",
+      "greeting": "Viết cho mình vài dòng nhé!",
+      "unlockDate": "2026-12-25",
+      "ownerTimezone": "Asia/Ho_Chi_Minh",
+      "unlockAt": "2026-12-24T17:00:00.000Z",
+      "createdAt": "2026-12-20T08:00:00.000Z"
+    },
+    "ownerSecret": "returned-once-to-build-owner-link"
   }
-}
-```
+  ```
+- **Mã lỗi:** `400` (dữ liệu sai, kèm `fieldErrors`), `405`, `413`, `429`, `503`.
 
-### `GET /api/letters/:slug`
-Truy vấn đúng một lá thư theo `slug` (`^[A-Za-z0-9_-]{12,32}$`). Header phản hồi khi tìm thấy: `Cache-Control: public, max-age=60, s-maxage=300`.
+### 2. `GET /api/trees/:slug` — Lấy trạng thái Cây & danh sách phong bì
+- **Mô tả:** Trả về thông tin công khai của Cây và metadata các phong bì đã treo — **không bao giờ** chứa nội dung Lời chúc (`body`) hay `device_hash`. Tự động gia hạn cookie `ct_owners` khi `viewer === "owner"`.
+- **Phản hồi `200 OK`** (`Cache-Control: no-store`, `Vary: Cookie`):
+  ```json
+  {
+    "tree": {
+      "slug": "xK9pQ2mR7nV4wL8z",
+      "ownerName": "Bảo Khang",
+      "greeting": "Viết cho mình vài dòng nhé!",
+      "unlockDate": "2026-12-25",
+      "ownerTimezone": "Asia/Ho_Chi_Minh",
+      "unlockAt": "2026-12-24T17:00:00.000Z",
+      "createdAt": "2026-12-20T08:00:00.000Z"
+    },
+    "wishes": [
+      {
+        "id": "550e8400-e29b-41d4-a716-446655440000",
+        "slot": 0,
+        "guestName": "Minh Anh",
+        "template": "velvet-red",
+        "createdAt": "2026-12-20T08:15:00.000Z",
+        "read": false
+      }
+    ],
+    "capacity": 14,
+    "viewer": "owner",
+    "unlocked": true,
+    "unlockAt": "2026-12-24T17:00:00.000Z",
+    "serverNow": "2026-12-25T00:05:00.000Z"
+  }
+  ```
+  - Trường `read` (`boolean`) chỉ xuất hiện khi `viewer === "owner"` **và** `unlocked === true`.
+  - Trường `guestWishesUsed` (`number`) chỉ xuất hiện khi `viewer === "guest"`.
+  - `guestName` là `null` đối với Lời chúc ẩn danh.
+- **Mã lỗi:** `400` (slug sai định dạng `^[A-Za-z0-9_-]{12,32}$`), `404`, `405`, `503`.
 
-- **`200 OK`:** `{ "letter": { ... } }`
-- **`400 Bad Request`:** `slug` sai định dạng
-- **`404 Not Found`:** không tồn tại lá thư khớp `slug`
+### 3. `POST /api/trees/:slug/wishes` — Khách treo Lời chúc lên Cây
+- **Rate limit:** `30` lần / `15` phút / IP băm muối (`429`, `Retry-After: 900`).
+- **Request body (JSON):**
+  - `guestName`: chuỗi 1–60 ký tự, hoặc `null` nếu ẩn danh.
+  - `anonymous`: boolean tùy chọn (`true` sẽ lưu `guest_name = null`).
+  - `body`: chuỗi bắt buộc, 1–5000 ký tự Unicode (chỉ chữ).
+  - `template`: một trong 6 Mẫu giấy: `kraft`, `ivory-gold`, `snowfall`, `velvet-red`, `forest-green`, `parchment`.
+- **Phản hồi `201 Created`** (kèm `Set-Cookie: ct_device=...`, không trả lại `body`):
+  ```json
+  {
+    "wish": {
+      "id": "550e8400-e29b-41d4-a716-446655440000",
+      "slot": 0,
+      "guestName": "Minh Anh",
+      "template": "velvet-red",
+      "createdAt": "2026-12-20T08:15:00.000Z"
+    },
+    "guestWishesUsed": 1
+  }
+  ```
+- **Mã lỗi:**
+  - `400`: dữ liệu không hợp lệ (kèm `fieldErrors`)
+  - `404`: không tìm thấy Cây (`code: "not_found"`)
+  - `409`: Cây đầy (`code: "tree_full"`) hoặc thiết bị đã gửi đủ 2 Lời chúc cho Cây này (`code: "device_limit"`)
+  - `405`, `413`, `429`, `503`.
+
+### 4. `GET /api/trees/:slug/wishes/:id` — Chủ cây đọc nội dung Lời chúc
+- **Điều kiện:** Request phải mang cookie `ct_owners` hợp lệ của đúng Cây này **và** giờ máy chủ `>= unlockAt`. Lần đọc đầu tiên ghi `read_at` nguyên tử vào cơ sở dữ liệu; các lần đọc sau giữ nguyên `read_at` ban đầu.
+- **Phản hồi `200 OK`** (`Cache-Control: no-store`, `Vary: Cookie`):
+  ```json
+  {
+    "wish": {
+      "id": "550e8400-e29b-41d4-a716-446655440000",
+      "slot": 0,
+      "guestName": "Minh Anh",
+      "body": "Chúc bạn một mùa Giáng sinh thật ấm áp và an lành!",
+      "template": "velvet-red",
+      "createdAt": "2026-12-20T08:15:00.000Z",
+      "readAt": "2026-12-25T00:05:12.000Z"
+    }
+  }
+  ```
+- **Mã lỗi:**
+  - `400`: `slug` hoặc `id` (UUID) sai định dạng
+  - `403`: không phải Chủ cây (`code: "not_owner"`) hoặc chưa tới Giờ mở (`code: "locked"`)
+  - `404`: không tìm thấy Cây hoặc Lời chúc trên Cây đó (`code: "not_found"`)
+  - `405`, `503`.
+
+### 5. `POST /api/trees/:slug/claim` — Nhận lại quyền Chủ cây bằng Link chủ cây
+- **Rate limit:** `10` lần / `15` phút / IP băm muối (`429`, `Retry-After: 900`).
+- **Request body (JSON):** `{ "ownerSecret": "<bí mật sau #chu-cay=>" }`.
+- **Phản hồi `204 No Content`** (kèm `Set-Cookie: ct_owners=...`, `Cache-Control: no-store`, `Vary: Cookie`).
+- **Mã lỗi:** `400` (thiếu `ownerSecret` hoặc `slug` sai), `403` (`"Link chủ cây không đúng"`, không đặt cookie), `405`, `413`, `429`, `503`.
+
+### 6. `GET /api/me/trees` — Lấy danh sách "Cây của tôi"
+- **Mô tả:** Xác thực mọi mục trong cookie `ct_owners` với cơ sở dữ liệu và trả về danh sách các Cây hợp lệ, sắp xếp mới nhất trước. Nếu chưa có cookie thì trả `{ "trees": [] }`.
+- **Phản hồi `200 OK`** (`Cache-Control: no-store`, `Vary: Cookie`):
+  ```json
+  {
+    "trees": [
+      {
+        "slug": "xK9pQ2mR7nV4wL8z",
+        "ownerName": "Bảo Khang",
+        "greeting": "Viết cho mình vài dòng nhé!",
+        "unlockDate": "2026-12-25",
+        "ownerTimezone": "Asia/Ho_Chi_Minh",
+        "unlockAt": "2026-12-24T17:00:00.000Z",
+        "createdAt": "2026-12-20T08:00:00.000Z"
+      }
+    ]
+  }
+  ```
+- **Mã lỗi:** `405`, `503`.
 
 ---
 
-## 📜 Bản Quyền & Ghi Chú
-Dự án được xây dựng cho mục đích học tập & lan tỏa lời chúc mùa Giáng sinh. Không thu thập dữ liệu cá nhân thừa của người dùng (chỉ lưu nội dung thư người dùng chủ động gửi và hash IP tạm thời để chống spam).
+## 📜 Ghi Chú Quyền Riêng Tư
+
+- Không yêu cầu tài khoản, email hay mật mã.
+- Bí mật Chủ cây và mã thiết bị chỉ lưu dạng băm SHA-256; IP chống spam chỉ lưu dạng băm có muối theo ngày UTC.
+- Lời chúc ẩn danh không lưu tên Khách nên không ai (kể cả Chủ cây) biết ai đã gửi.

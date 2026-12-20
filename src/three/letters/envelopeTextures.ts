@@ -1,7 +1,16 @@
 import * as THREE from 'three';
 import { LETTER_TEMPLATES, type LetterTemplate } from '../../data/templates';
 import { waitForPrimaryFonts } from '../../lib/fontLoader';
-import type { TemplateId } from '../../../shared/letterValidation';
+import type { TemplateId } from '../../../shared/templates';
+import { getEnvelopeSenderDisplay } from './envelopeSlots';
+import {
+  BoundedLruCache,
+  ENVELOPE_FRONT_CACHE_MAX_ENTRIES,
+  fitEnvelopeFrontLabel,
+  getEnvelopeFrontCacheKey,
+  getEnvelopeFrontLabelStyle,
+  normalizeEnvelopeRecipient,
+} from './envelopeFrontLabel';
 
 const ENV_W = 768;
 const ENV_H = 524;
@@ -12,10 +21,14 @@ const TAG_H = 168;
 const CP_SIZE = 512;
 const MAX_ANISOTROPY = 8;
 
-interface CachedFrontEntry {
+interface CachedPlainEntry {
   texture: THREE.CanvasTexture;
   canvas: HTMLCanvasElement;
   template: TemplateId;
+}
+
+interface CachedFrontEntry extends CachedPlainEntry {
+  recipient: string;
 }
 
 interface CachedInnerEntry {
@@ -46,10 +59,15 @@ interface ImageEntry {
 }
 
 const imageCache = new Map<string, ImageEntry>();
-const frontCache = new Map<TemplateId, CachedFrontEntry>();
-const plainCache = new Map<TemplateId, CachedFrontEntry>();
-const backCache = new Map<TemplateId, CachedFrontEntry>();
-const interiorCache = new Map<TemplateId, CachedFrontEntry>();
+const frontCache = new BoundedLruCache<CachedFrontEntry>(
+  ENVELOPE_FRONT_CACHE_MAX_ENTRIES,
+  (entry) => {
+    entry.texture.dispose();
+  },
+);
+const plainCache = new Map<TemplateId, CachedPlainEntry>();
+const backCache = new Map<TemplateId, CachedPlainEntry>();
+const interiorCache = new Map<TemplateId, CachedPlainEntry>();
 const innerCache = new Map<string, CachedInnerEntry>();
 const tagCache = new Map<string, CachedTagEntry>();
 const centerpieceCache = new Map<TemplateId, CenterpieceTextures>();
@@ -174,10 +192,51 @@ function drawPlainFromPhoto(canvas: HTMLCanvasElement, img: HTMLImageElement): v
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 }
 
+function renderEnvelopeFrontCanvas(
+  canvas: HTMLCanvasElement,
+  template: TemplateId,
+  recipient: string,
+  bgImg?: HTMLImageElement,
+): void {
+  const tpl = LETTER_TEMPLATES[template];
+  if (bgImg) {
+    drawPlainFromPhoto(canvas, bgImg);
+  } else {
+    drawEnvelopeFallback(canvas, tpl);
+  }
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  // Render "Gửi {tên Chủ cây}" cleanly in the lower-left pocket area (clear of wax seal & right tag)
+  const labelStyle = getEnvelopeFrontLabelStyle(template);
+  const maxWidth = 440;
+  const fitted = fitEnvelopeFrontLabel(
+    recipient,
+    (text, fontSize) => {
+      ctx.font = `italic 700 ${fontSize}px "Fraunces", Georgia, serif`;
+      return ctx.measureText(text).width;
+    },
+    maxWidth,
+  );
+
+  ctx.save();
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.font = `italic 700 ${fitted.fontSize}px "Fraunces", Georgia, serif`;
+  ctx.fillStyle = labelStyle.fillStyle;
+  ctx.shadowColor = labelStyle.shadowColor;
+  ctx.shadowBlur = labelStyle.isLightInk ? 5 : 3;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 1;
+  ctx.fillText(fitted.text, 48, ENV_H - 48);
+  ctx.restore();
+}
+
 function renderInnerLetterCanvas(
   canvas: HTMLCanvasElement,
   template: TemplateId,
-  sender: string,
+  sender: string | null,
   recipient: string,
   bgImg?: HTMLImageElement,
 ): void {
@@ -198,7 +257,7 @@ function renderInnerLetterCanvas(
 
   // Live handwritten greeting & delicate prose hint so opening 3D letter matches the 2D card 1-to-1
   const recClean = recipient.normalize('NFC').trim() || 'Bạn thân yêu';
-  const senderClean = sender.normalize('NFC').trim() || 'Một người bạn';
+  const senderClean = getEnvelopeSenderDisplay(sender);
 
   ctx.save();
   ctx.textAlign = 'center';
@@ -206,7 +265,7 @@ function renderInnerLetterCanvas(
 
   const topY = template === 'forest-green' ? 142 : 132;
   ctx.fillStyle = tpl.accentColor;
-  ctx.font = 'italic 600 22px "Cormorant Garamond", "Be Vietnam Pro", Georgia, serif';
+  ctx.font = 'italic 600 22px "Fraunces", Georgia, serif';
   const greeting = truncateTextToWidth(ctx, `Gửi ${recClean}!`, INNER_W - 96, 28);
   ctx.fillText(greeting, INNER_W * 0.5, topY);
 
@@ -214,7 +273,7 @@ function renderInnerLetterCanvas(
   ctx.strokeStyle = tpl.inkColor;
   ctx.lineCap = 'round';
   const lineWidths = [220, 242, 232, 206, 226, 168];
-  const rand = mulberry32(hashString(`${template}::${sender}::${recipient}`));
+  const rand = mulberry32(hashString(`${template}::${senderClean}::${recipient}`));
   for (let i = 0; i < lineWidths.length; i++) {
     const y = topY + 34 + i * 24;
     ctx.globalAlpha = 0.28;
@@ -231,14 +290,14 @@ function renderInnerLetterCanvas(
   }
   ctx.globalAlpha = 1;
 
-  // Signature script & sender name
+  // Signature heading & sender name (Fraunces with full Vietnamese diacritics)
   ctx.fillStyle = tpl.accentColor;
-  ctx.font = '600 24px "Dancing Script", "Be Vietnam Pro", cursive';
+  ctx.font = '700 21px "Fraunces", Georgia, serif';
   ctx.fillText('Merry Christmas! ♡', INNER_W * 0.5, 360);
 
   ctx.textAlign = 'right';
   ctx.fillStyle = tpl.inkColor;
-  ctx.font = '600 17px "Cormorant Garamond", "Be Vietnam Pro", Georgia, serif';
+  ctx.font = '600 17px "Fraunces", Georgia, serif';
   ctx.fillText(truncateTextToWidth(ctx, `Từ: ${senderClean}`, 185, 22), INNER_W - 50, 405);
   ctx.restore();
 }
@@ -246,12 +305,13 @@ function renderInnerLetterCanvas(
 function renderNameTagCanvas(
   canvas: HTMLCanvasElement,
   template: TemplateId,
-  sender: string,
+  sender: string | null,
 ): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const tpl = LETTER_TEMPLATES[template];
-  const rand = mulberry32(hashString(`tag::${template}::${sender}`));
+  const senderClean = getEnvelopeSenderDisplay(sender);
+  const rand = mulberry32(hashString(`tag::${template}::${senderClean}`));
 
   ctx.clearRect(0, 0, TAG_W, TAG_H);
 
@@ -296,24 +356,29 @@ function renderNameTagCanvas(
   ctx.arc(holeX, holeY, 5.5, 0, Math.PI * 2);
   ctx.fill();
 
-  // Prominent handwritten "Từ:" + large sender name matching reference tag layout
-  const senderClean = sender.normalize('NFC').trim() || 'Bạn thân';
+  // Crisp "Từ:" label + auto-fitted sender name (Nunito + Fraunces, full Vietnamese diacritics)
   const centerX = TAG_W * 0.5 + 10;
-  const maxW = TAG_W - 60;
+  const maxW = TAG_W - 52;
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#4B2B13';
-  ctx.font = '600 28px "Patrick Hand", "Be Vietnam Pro", cursive';
-  ctx.fillText('Từ:', centerX, 66);
+  ctx.font = '700 24px "Nunito", system-ui, sans-serif';
+  ctx.fillText('Từ:', centerX, 64);
 
   ctx.fillStyle = '#221105';
-  const isLong = Array.from(senderClean).length > 12;
-  ctx.font = isLong
-    ? '700 32px "Patrick Hand", "Cormorant Garamond", "Be Vietnam Pro", cursive'
-    : '700 44px "Patrick Hand", "Cormorant Garamond", "Be Vietnam Pro", cursive';
-  const senderLabel = truncateTextToWidth(ctx, senderClean, maxW, 20);
-  ctx.fillText(senderLabel, centerX, 122);
+  const candidateSizes = [36, 30, 25, 21, 18];
+  let chosenSize = candidateSizes[candidateSizes.length - 1];
+  for (const size of candidateSizes) {
+    ctx.font = `700 ${size}px "Fraunces", Georgia, serif`;
+    if (ctx.measureText(senderClean).width <= maxW) {
+      chosenSize = size;
+      break;
+    }
+  }
+  ctx.font = `700 ${chosenSize}px "Fraunces", Georgia, serif`;
+  const senderLabel = truncateTextToWidth(ctx, senderClean, maxW, 24);
+  ctx.fillText(senderLabel, centerX, chosenSize <= 25 ? 118 : 122);
 }
 
 // ---------------------------------------------------------------------------
@@ -796,6 +861,17 @@ function bindFontRefreshOnce(): void {
   if (fontRefreshBound || typeof document === 'undefined') return;
   fontRefreshBound = true;
   void waitForPrimaryFonts().then(() => {
+    frontCache.forEach((entry) => {
+      const tpl = LETTER_TEMPLATES[entry.template];
+      const cached = imageCache.get(tpl.envelopeImage);
+      renderEnvelopeFrontCanvas(
+        entry.canvas,
+        entry.template,
+        entry.recipient,
+        cached?.loaded ? cached.img : undefined,
+      );
+      entry.texture.needsUpdate = true;
+    });
     tagCache.forEach((entry) => {
       renderNameTagCanvas(entry.canvas, entry.template, entry.sender);
       entry.texture.needsUpdate = true;
@@ -817,27 +893,44 @@ function bindFontRefreshOnce(): void {
 
 /**
  * Generates and caches a crisp 768×524 SRGB CanvasTexture using the generated photorealistic
- * folded envelope artwork (`public/assets/letters/env-*.jpg`) with instant fallback paint.
+ * folded envelope artwork (`public/assets/letters/env-*.jpg`) inscribed with `"Gửi {tên Chủ cây}"`
+ * in Fraunces (spec §8), bounded to 32 entries with LRU disposal.
  */
 export function getEnvelopeFrontTexture(
   template: TemplateId,
-  _sender?: string,
-  _recipient?: string,
+  recipient = '',
 ): THREE.CanvasTexture {
-  const existing = frontCache.get(template);
+  bindFontRefreshOnce();
+  const normalizedRecipient = normalizeEnvelopeRecipient(recipient);
+  const key = getEnvelopeFrontCacheKey(template, normalizedRecipient);
+  const existing = frontCache.get(key);
   if (existing) return existing.texture;
 
   const tpl = LETTER_TEMPLATES[template];
   const canvas = document.createElement('canvas');
   canvas.width = ENV_W;
   canvas.height = ENV_H;
-  drawEnvelopeFallback(canvas, tpl);
+
+  const cachedImage = imageCache.get(tpl.envelopeImage);
+  renderEnvelopeFrontCanvas(
+    canvas,
+    template,
+    normalizedRecipient,
+    cachedImage?.loaded ? cachedImage.img : undefined,
+  );
 
   const texture = createConfiguredTexture(canvas, true);
-  frontCache.set(template, { texture, canvas, template });
+  const entry: CachedFrontEntry = {
+    texture,
+    canvas,
+    template,
+    recipient: normalizedRecipient,
+  };
+  frontCache.set(key, entry);
 
   loadImageAsset(tpl.envelopeImage, (img) => {
-    drawPlainFromPhoto(canvas, img);
+    if (frontCache.peek(key) !== entry) return;
+    renderEnvelopeFrontCanvas(canvas, template, normalizedRecipient, img);
     texture.needsUpdate = true;
   });
 
@@ -1074,11 +1167,11 @@ export function getEnvelopeInteriorTexture(template: TemplateId): THREE.CanvasTe
  */
 export function getInnerLetterTexture(
   template: TemplateId,
-  sender = '',
+  sender: string | null = null,
   recipient = '',
 ): THREE.CanvasTexture {
   bindFontRefreshOnce();
-  const safeSender = sender.normalize('NFC');
+  const safeSender = getEnvelopeSenderDisplay(sender);
   const safeRecipient = recipient.normalize('NFC');
   const key = `${template}::${safeSender}::${safeRecipient}`;
   const existing = innerCache.get(key);
@@ -1112,11 +1205,11 @@ export function getInnerLetterTexture(
  * displaying `"Từ: <sender>"` matching the reference gift tags.
  */
 export function getNameTagTexture(
-  sender: string,
+  sender: string | null,
   template: TemplateId,
 ): THREE.CanvasTexture {
   bindFontRefreshOnce();
-  const safeSender = sender.normalize('NFC');
+  const safeSender = getEnvelopeSenderDisplay(sender);
   const key = `${template}::${safeSender}`;
   const existing = tagCache.get(key);
   if (existing) return existing.texture;
@@ -1203,7 +1296,6 @@ export function getEnvelopeBumpTexture(): THREE.CanvasTexture {
  * Disposes every cached procedural & loaded envelope CanvasTexture cleanly.
  */
 export function disposeEnvelopeTextureCache(): void {
-  frontCache.forEach((entry) => entry.texture.dispose());
   frontCache.clear();
   plainCache.forEach((entry) => entry.texture.dispose());
   plainCache.clear();
