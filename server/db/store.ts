@@ -1,4 +1,4 @@
-import type { TemplateId } from '../../shared/templates';
+import type { TemplateId } from '../../shared/templates.js';
 
 export interface CreateTreeParams {
   slug: string;

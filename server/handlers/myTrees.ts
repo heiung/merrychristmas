@@ -1,8 +1,8 @@
-import type { GetMyTreesResponse } from '../../shared/treeValidation';
-import type { ApiStore, StoredTreeRecord } from '../db/store';
-import { jsonResponse, type ApiRequest, type ApiResponse } from '../http';
-import { getOwnerSecretsFromRequest, isValidOwnerSecret } from '../ownerCookies';
-import { toPublicTreeSummary } from './trees';
+import type { GetMyTreesResponse } from '../../shared/treeValidation.js';
+import type { ApiStore, StoredTreeRecord } from '../db/store.js';
+import { jsonResponse, type ApiRequest, type ApiResponse } from '../http.js';
+import { getOwnerSecretsFromRequest, isValidOwnerSecret } from '../ownerCookies.js';
+import { toPublicTreeSummary } from './trees.js';
 
 const MISSING_STORE_MESSAGE =
   'Máy chủ chưa được cấu hình biến môi trường Supabase (SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY).';

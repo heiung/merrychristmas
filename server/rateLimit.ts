@@ -1,7 +1,7 @@
-import type { ServerClock } from './clock';
-import type { ApiStore } from './db/store';
-import { jsonResponse, type ApiRequest, type ApiResponse } from './http';
-import { extractClientIp, hashClientIp } from './security';
+import type { ServerClock } from './clock.js';
+import type { ApiStore } from './db/store.js';
+import { jsonResponse, type ApiRequest, type ApiResponse } from './http.js';
+import { extractClientIp, hashClientIp } from './security.js';
 
 export interface RateLimitPolicy {
   limit: number;

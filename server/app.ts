@@ -1,12 +1,12 @@
-import type { AdjustableClock, ServerClock } from './clock';
-import type { ApiStore } from './db/store';
-import { handleClaimTree } from './handlers/claimTree';
-import { handleGetMyTrees } from './handlers/myTrees';
-import { handleReadWish } from './handlers/readWish';
-import { handleTestClock } from './handlers/testClock';
-import { handleCreateTree, handleGetTreeBySlug } from './handlers/trees';
-import { handleCreateWish } from './handlers/wishes';
-import { jsonResponse, type ApiRequest, type ApiResponse } from './http';
+import type { AdjustableClock, ServerClock } from './clock.js';
+import type { ApiStore } from './db/store.js';
+import { handleClaimTree } from './handlers/claimTree.js';
+import { handleGetMyTrees } from './handlers/myTrees.js';
+import { handleReadWish } from './handlers/readWish.js';
+import { handleTestClock } from './handlers/testClock.js';
+import { handleCreateTree, handleGetTreeBySlug } from './handlers/trees.js';
+import { handleCreateWish } from './handlers/wishes.js';
+import { jsonResponse, type ApiRequest, type ApiResponse } from './http.js';
 
 export interface ApiAppDeps {
   getStore: () => Promise<ApiStore | null> | ApiStore | null;

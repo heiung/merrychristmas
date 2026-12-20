@@ -1,8 +1,8 @@
 import fs from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
-import { applySupabaseMigrations, DEFAULT_MIGRATIONS_DIR } from './migrations';
-import { createPgStore } from './pgStore';
-import type { ApiStore } from './store';
+import { applySupabaseMigrations, DEFAULT_MIGRATIONS_DIR } from './migrations.js';
+import { createPgStore } from './pgStore.js';
+import type { ApiStore } from './store.js';
 
 export interface CreatePgliteStoreOptions {
   /**

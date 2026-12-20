@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import type { TemplateId } from '../../shared/templates';
+import type { TemplateId } from '../../shared/templates.js';
 import {
   normalizeIsoDate,
   normalizeIsoTimestamp,
@@ -11,7 +11,7 @@ import {
   type StoredTreeRecord,
   type StoredWishEnvelope,
   type StoredWishFull,
-} from './store';
+} from './store.js';
 
 interface PostgrestErrorLike {
   code?: string;

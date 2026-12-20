@@ -3,9 +3,9 @@ import {
   isSecureRequest,
   serializeCookie,
   type RequestLikeForSecurity,
-} from './cookies';
-import type { ApiRequest } from './http';
-import { generateRandomToken, sha256Hex } from './security';
+} from './cookies.js';
+import type { ApiRequest } from './http.js';
+import { generateRandomToken, sha256Hex } from './security.js';
 
 export const DEVICE_COOKIE_NAME = 'ct_device';
 export const DEVICE_TOKEN_BYTE_LENGTH = 20;

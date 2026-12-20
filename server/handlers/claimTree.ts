@@ -1,16 +1,16 @@
-import { TREE_SLUG_REGEX } from '../../shared/treeValidation';
-import type { ServerClock } from '../clock';
-import type { ApiStore, StoredTreeRecord } from '../db/store';
+import { TREE_SLUG_REGEX } from '../../shared/treeValidation.js';
+import type { ServerClock } from '../clock.js';
+import type { ApiStore, StoredTreeRecord } from '../db/store.js';
 import {
   DEFAULT_MAX_BODY_BYTES,
   jsonResponse,
   noContentResponse,
   type ApiRequest,
   type ApiResponse,
-} from '../http';
-import { buildSetOwnerCookieHeader, isValidOwnerSecret } from '../ownerCookies';
-import { enforceIpRateLimit } from '../rateLimit';
-import { sha256Hex, timingSafeEqualHex } from '../security';
+} from '../http.js';
+import { buildSetOwnerCookieHeader, isValidOwnerSecret } from '../ownerCookies.js';
+import { enforceIpRateLimit } from '../rateLimit.js';
+import { sha256Hex, timingSafeEqualHex } from '../security.js';
 
 const CLAIM_TREE_RATE_LIMIT_MAX = 10;
 const CLAIM_TREE_RATE_LIMIT_WINDOW_SECONDS = 900;

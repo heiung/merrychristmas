@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type { ServerClock } from './clock';
+import type { ServerClock } from './clock.js';
 
 export interface HashClientIpOptions {
   clock: ServerClock;

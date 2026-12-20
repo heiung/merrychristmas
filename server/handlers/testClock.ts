@@ -1,5 +1,5 @@
-import { isTestClockEnabled, type AdjustableClock, type ServerClock } from '../clock';
-import { jsonResponse, type ApiRequest, type ApiResponse } from '../http';
+import { isTestClockEnabled, type AdjustableClock, type ServerClock } from '../clock.js';
+import { jsonResponse, type ApiRequest, type ApiResponse } from '../http.js';
 
 const TEST_CLOCK_MAX_BODY_BYTES = 4 * 1024;
 

@@ -2,15 +2,15 @@ import {
   TREE_SLUG_REGEX,
   WISH_ID_REGEX,
   type ReadWishResponse,
-} from '../../shared/treeValidation';
-import type { ServerClock } from '../clock';
-import type { ApiStore, StoredTreeRecord, StoredWishFull } from '../db/store';
-import { jsonResponse, type ApiRequest, type ApiResponse } from '../http';
+} from '../../shared/treeValidation.js';
+import type { ServerClock } from '../clock.js';
+import type { ApiStore, StoredTreeRecord, StoredWishFull } from '../db/store.js';
+import { jsonResponse, type ApiRequest, type ApiResponse } from '../http.js';
 import {
   buildRefreshOwnerCookieHeader,
   getOwnerSecretForSlug,
   isValidOwnerSecret,
-} from '../ownerCookies';
+} from '../ownerCookies.js';
 
 const MISSING_STORE_MESSAGE =
   'Máy chủ chưa được cấu hình biến môi trường Supabase (SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY).';

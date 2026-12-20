@@ -1,12 +1,12 @@
 import { z } from 'zod';
-import { isValidTemplateId, TEMPLATE_IDS, type TemplateId } from './templates';
+import { isValidTemplateId, TEMPLATE_IDS, type TemplateId } from './templates.js';
 
 export { isValidTemplateId, TEMPLATE_IDS, type TemplateId };
 import {
   computeUnlockAtUtc,
   isValidTimeZone,
   validateUnlockDate,
-} from './treeDates';
+} from './treeDates.js';
 
 export const TREE_LIMITS = {
   ownerNameMin: 1,

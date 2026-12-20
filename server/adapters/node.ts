@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { ApiApp } from '../app';
-import { parseCookies } from '../cookies';
+import type { ApiApp } from '../app.js';
+import { parseCookies } from '../cookies.js';
 import {
   jsonResponse,
   parsePreparsedBody,
@@ -9,7 +9,7 @@ import {
   type ApiResponse,
   type ReadJsonBodyOptions,
   type ReadJsonBodyResult,
-} from '../http';
+} from '../http.js';
 
 export interface NodeRequestWithOptionalBody extends IncomingMessage {
   body?: unknown;

@@ -4,17 +4,17 @@ import {
   validateCreateWishInput,
   type CreateWishResponse,
   type TreeWishEnvelope,
-} from '../../shared/treeValidation';
-import type { ServerClock } from '../clock';
-import type { ApiStore } from '../db/store';
-import { resolveOrMintDeviceIdentity } from '../deviceCookies';
+} from '../../shared/treeValidation.js';
+import type { ServerClock } from '../clock.js';
+import type { ApiStore } from '../db/store.js';
+import { resolveOrMintDeviceIdentity } from '../deviceCookies.js';
 import {
   DEFAULT_MAX_BODY_BYTES,
   jsonResponse,
   type ApiRequest,
   type ApiResponse,
-} from '../http';
-import { enforceIpRateLimit } from '../rateLimit';
+} from '../http.js';
+import { enforceIpRateLimit } from '../rateLimit.js';
 
 const CREATE_WISH_RATE_LIMIT_MAX = 30;
 const CREATE_WISH_RATE_LIMIT_WINDOW_SECONDS = 900;

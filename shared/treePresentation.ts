@@ -1,4 +1,4 @@
-import { parseCalendarDate } from './treeDates';
+import { parseCalendarDate } from './treeDates.js';
 
 export interface ServerCountdownAnchor {
   unlockAtMs: number;

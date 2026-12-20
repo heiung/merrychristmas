@@ -7,24 +7,24 @@ import {
   type TreeSummary,
   type TreeViewerRole,
   type TreeWishEnvelope,
-} from '../../shared/treeValidation';
-import type { ServerClock } from '../clock';
-import type { ApiStore, StoredTreeRecord, StoredWishEnvelope } from '../db/store';
-import { getDeviceTokenFromRequest, hashDeviceToken } from '../deviceCookies';
+} from '../../shared/treeValidation.js';
+import type { ServerClock } from '../clock.js';
+import type { ApiStore, StoredTreeRecord, StoredWishEnvelope } from '../db/store.js';
+import { getDeviceTokenFromRequest, hashDeviceToken } from '../deviceCookies.js';
 import {
   DEFAULT_MAX_BODY_BYTES,
   jsonResponse,
   type ApiRequest,
   type ApiResponse,
-} from '../http';
+} from '../http.js';
 import {
   buildRefreshOwnerCookieHeader,
   buildSetOwnerCookieHeader,
   getOwnerSecretForSlug,
   isValidOwnerSecret,
-} from '../ownerCookies';
-import { enforceIpRateLimit } from '../rateLimit';
-import { generateRandomToken, sha256Hex } from '../security';
+} from '../ownerCookies.js';
+import { enforceIpRateLimit } from '../rateLimit.js';
+import { generateRandomToken, sha256Hex } from '../security.js';
 
 const CREATE_TREE_RATE_LIMIT_MAX = 10;
 const CREATE_TREE_RATE_LIMIT_WINDOW_SECONDS = 900;

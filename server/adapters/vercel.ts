@@ -1,9 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { createApiApp, type ApiApp } from '../app';
-import { createRuntimeClock } from '../clock';
-import { createSupabaseStoreFromEnv } from '../db/supabaseStore';
-import { jsonResponse } from '../http';
-import { toApiRequest, writeApiResponse } from './node';
+import { createApiApp, type ApiApp } from '../app.js';
+import { createRuntimeClock } from '../clock.js';
+import { createSupabaseStoreFromEnv } from '../db/supabaseStore.js';
+import { jsonResponse } from '../http.js';
+import { toApiRequest, writeApiResponse } from './node.js';
 
 export interface HandleVercelApiOptions {
   /** Canonical API path (e.g., '/api/trees' or '/api/trees/<slug>'). */

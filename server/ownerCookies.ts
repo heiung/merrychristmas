@@ -1,12 +1,12 @@
-import { OWNER_SECRET_REGEX, TREE_SLUG_REGEX } from '../shared/treeValidation';
+import { OWNER_SECRET_REGEX, TREE_SLUG_REGEX } from '../shared/treeValidation.js';
 import {
   COOKIE_MAX_AGE_400_DAYS,
   isSecureRequest,
   serializeCookie,
   type RequestLikeForSecurity,
-} from './cookies';
-import type { ApiRequest } from './http';
-import { sha256Hex, timingSafeEqualHex } from './security';
+} from './cookies.js';
+import type { ApiRequest } from './http.js';
+import { sha256Hex, timingSafeEqualHex } from './security.js';
 
 export const OWNER_COOKIE_NAME = 'ct_owners';
 
