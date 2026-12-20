@@ -41,6 +41,7 @@ test.describe('Owner reads Wishes from Unlock time onward (Ticket 09)', () => {
 
       // 1. Owner creates a Tree (unlocks 2026-12-25 00:00 UTC+7 = 2026-12-24T17:00:00.000Z)
       const createTreeRes = await ownerSession.context.request.post('/api/trees', {
+        headers: { 'X-Forwarded-For': '198.51.100.191' },
         data: {
           ownerName: 'Bảo Khang',
           greeting: 'Viết cho mình những lời chúc ấm áp nhé!',
@@ -57,6 +58,7 @@ test.describe('Owner reads Wishes from Unlock time onward (Ticket 09)', () => {
       const anonBody = 'BÍ_MẬT_ẨN_DANH_Chúc Bảo Khang Giáng sinh rực rỡ niềm vui! 🎁';
 
       const w1Res = await request.post(`/api/trees/${slug}/wishes`, {
+        headers: { 'X-Forwarded-For': '198.51.100.191' },
         data: {
           guestName: 'Minh Anh',
           anonymous: false,
@@ -67,6 +69,7 @@ test.describe('Owner reads Wishes from Unlock time onward (Ticket 09)', () => {
       expect(w1Res.status()).toBe(201);
 
       const w2Res = await request.post(`/api/trees/${slug}/wishes`, {
+        headers: { 'X-Forwarded-For': '198.51.100.191' },
         data: {
           guestName: null,
           anonymous: true,
@@ -190,6 +193,7 @@ test.describe('Owner reads Wishes from Unlock time onward (Ticket 09)', () => {
 
       // Guest can still send a new wish after unlockAt
       const lateWishRes = await guestSession.context.request.post(`/api/trees/${slug}/wishes`, {
+        headers: { 'X-Forwarded-For': '198.51.100.191' },
         data: {
           guestName: 'Hoàng Nam',
           anonymous: false,
@@ -249,6 +253,7 @@ test.describe('Owner reads Wishes from Unlock time onward (Ticket 09)', () => {
 
       // Create tree via `page.context().request` so `page` receives the HttpOnly owner cookie
       const createRes = await page.context().request.post('/api/trees', {
+        headers: { 'X-Forwarded-For': '198.51.100.192' },
         data: {
           ownerName: 'Thảo Vy',
           greeting: 'Chờ khoảnh khắc mở thư nhé!',
@@ -261,6 +266,7 @@ test.describe('Owner reads Wishes from Unlock time onward (Ticket 09)', () => {
       expect(created.tree.unlockAt).toBe('2026-12-24T17:00:00.000Z');
 
       const wishRes = await request.post(`/api/trees/${created.tree.slug}/wishes`, {
+        headers: { 'X-Forwarded-For': '198.51.100.192' },
         data: {
           guestName: 'Lan',
           anonymous: false,
@@ -326,6 +332,7 @@ test.describe('Owner reads Wishes from Unlock time onward (Ticket 09)', () => {
       await shiftServerClock(request, { targetIso: BEFORE_UNLOCK_ISO });
 
       const createRes = await ownerSession1.context.request.post('/api/trees', {
+        headers: { 'X-Forwarded-For': '198.51.100.193' },
         data: {
           ownerName: 'Quốc Bảo',
           greeting: '',
@@ -338,6 +345,7 @@ test.describe('Owner reads Wishes from Unlock time onward (Ticket 09)', () => {
       const slug = created.tree.slug;
 
       const w1 = await request.post(`/api/trees/${slug}/wishes`, {
+        headers: { 'X-Forwarded-For': '198.51.100.193' },
         data: {
           guestName: 'Ngọc Mai',
           anonymous: false,
@@ -348,6 +356,7 @@ test.describe('Owner reads Wishes from Unlock time onward (Ticket 09)', () => {
       expect(w1.status()).toBe(201);
 
       const w2 = await request.post(`/api/trees/${slug}/wishes`, {
+        headers: { 'X-Forwarded-For': '198.51.100.193' },
         data: {
           guestName: 'Hoàng Nam',
           anonymous: false,
