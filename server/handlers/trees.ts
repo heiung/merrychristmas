@@ -218,14 +218,23 @@ export async function handleGetTreeBySlug(
   const unlockAtMs = Date.parse(tree.unlockAt);
   const unlocked = Number.isFinite(unlockAtMs) && nowDate.getTime() >= unlockAtMs;
 
-  // Public envelope metadata only — NEVER include wish body or device hash
-  const wishes: TreeWishEnvelope[] = storedWishes.map((wish) => ({
-    id: wish.id,
-    slot: wish.slot,
-    guestName: wish.guestName,
-    template: wish.template,
-    createdAt: wish.createdAt,
-  }));
+  const exposeReadState = isOwner && unlocked;
+
+  // Public envelope metadata only — NEVER include wish body or device hash.
+  // Expose `read` boolean strictly for Owner from Unlock time onward (spec §3, §6).
+  const wishes: TreeWishEnvelope[] = storedWishes.map((wish) => {
+    const envelope: TreeWishEnvelope = {
+      id: wish.id,
+      slot: wish.slot,
+      guestName: wish.guestName,
+      template: wish.template,
+      createdAt: wish.createdAt,
+    };
+    if (exposeReadState) {
+      envelope.read = wish.readAt !== null;
+    }
+    return envelope;
+  });
 
   const body: GetTreeResponse = {
     tree: toPublicTreeSummary(tree),

@@ -208,6 +208,9 @@ export function App() {
   const pendingTreeFlyCallbackRef = useRef<{ envelopeId: string; onLanded: () => void } | null>(
     null,
   );
+  const pendingTreeOpenCallbackRef = useRef<{ envelopeId: string; onOpened: () => void } | null>(
+    null,
+  );
 
   const isLegacyRoute = route.kind === 'legacy-letter';
 
@@ -267,6 +270,13 @@ export function App() {
       : EMPTY_ENVELOPES;
 
   const handleOpenComplete = useCallback((envelope: TreeEnvelopeItem) => {
+    if (pendingTreeOpenCallbackRef.current?.envelopeId === envelope.id) {
+      const { onOpened } = pendingTreeOpenCallbackRef.current;
+      pendingTreeOpenCallbackRef.current = null;
+      onOpened();
+      return;
+    }
+
     const target = lettersBySlugRef.current.get(envelope.id);
     if (target) {
       setReaderLetter(target);
@@ -305,6 +315,7 @@ export function App() {
   const resolveRoute = useCallback(async (pathname: string) => {
     const parsed = parseAppRoute(pathname);
     pendingTreeFlyCallbackRef.current = null;
+    pendingTreeOpenCallbackRef.current = null;
     setRoute(parsed);
 
     if (parsed.kind !== 'legacy-letter') {
@@ -391,6 +402,7 @@ export function App() {
   const handleNavigateHome = useCallback(() => {
     soundEngine.playSoftTap();
     pendingTreeFlyCallbackRef.current = null;
+    pendingTreeOpenCallbackRef.current = null;
     envelopeFlow.reset();
     setCreateFlowModalOpen(false);
     setTreeModalOpen(false);
@@ -407,6 +419,23 @@ export function App() {
     },
     [envelopeFlow.flyEnvelope],
   );
+
+  const handleOpenTreeEnvelope = useCallback(
+    (envelope: TreeEnvelopeItem, onOpened: () => void): boolean => {
+      if (envelopeFlow.isAnimating) {
+        return false;
+      }
+      pendingTreeOpenCallbackRef.current = { envelopeId: envelope.id, onOpened };
+      envelopeFlow.openEnvelope(envelope);
+      return true;
+    },
+    [envelopeFlow.isAnimating, envelopeFlow.openEnvelope],
+  );
+
+  const handleCloseTreeEnvelope = useCallback(() => {
+    pendingTreeOpenCallbackRef.current = null;
+    envelopeFlow.closeEnvelope();
+  }, [envelopeFlow.closeEnvelope]);
 
   const handleRegisterTreeEnvelopeSelect = useCallback(
     (handler: ((placement: EnvelopePlacement) => void) | null) => {
@@ -533,6 +562,11 @@ export function App() {
       pendingTreeFlyCallbackRef.current = null;
       onLanded();
     }
+    if (pendingTreeOpenCallbackRef.current) {
+      const { onOpened } = pendingTreeOpenCallbackRef.current;
+      pendingTreeOpenCallbackRef.current = null;
+      onOpened();
+    }
   }, []);
 
   const handleUserInteract = useCallback(() => {
@@ -632,6 +666,8 @@ export function App() {
             onModalVisibilityChange={setTreeModalOpen}
             onRegisterEnvelopeSelect={handleRegisterTreeEnvelopeSelect}
             onFlyEnvelope={handleFlyTreeEnvelope}
+            onOpenEnvelope={handleOpenTreeEnvelope}
+            onCloseEnvelope={handleCloseTreeEnvelope}
           />
         )}
 

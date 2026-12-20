@@ -63,6 +63,11 @@ export interface StoredWishEnvelope extends StoredWishMetadata {
   readAt: string | null;
 }
 
+export interface StoredWishFull extends StoredWishMetadata {
+  body: string;
+  readAt: string;
+}
+
 export type InsertWishResult =
   | {
       ok: true;
@@ -108,6 +113,12 @@ export interface ApiStore {
   insertWish(params: CreateWishParams): Promise<InsertWishResult>;
 
   listWishesForTree(treeId: string): Promise<StoredWishEnvelope[]>;
+
+  readWishAndMarkRead(
+    treeId: string,
+    wishId: string,
+    readAtIso: string,
+  ): Promise<StoredWishFull | null>;
 }
 
 export function normalizeIsoDate(value: Date | string): string {

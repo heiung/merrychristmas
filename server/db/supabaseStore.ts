@@ -12,6 +12,7 @@ import {
   type InsertWishResult,
   type StoredTreeRecord,
   type StoredWishEnvelope,
+  type StoredWishFull,
 } from './store';
 
 interface PostgrestErrorLike {
@@ -22,6 +23,19 @@ interface PostgrestErrorLike {
 interface PostgrestResultLike<T> {
   data: T | null;
   error: PostgrestErrorLike | null;
+}
+
+export interface SupabaseEqChain {
+  eq?(column: string, value: string): SupabaseEqChain;
+  is?(column: string, value: null): SupabaseEqChain;
+  select?(columns: string): {
+    maybeSingle(): PromiseLike<PostgrestResultLike<unknown>>;
+  };
+  maybeSingle(): PromiseLike<PostgrestResultLike<unknown>>;
+  order?(
+    column: string,
+    options?: { ascending?: boolean },
+  ): PromiseLike<PostgrestResultLike<unknown[]>>;
 }
 
 export interface SupabaseLikeClient {
@@ -35,14 +49,11 @@ export interface SupabaseLikeClient {
         single(): PromiseLike<PostgrestResultLike<unknown>>;
       };
     };
+    update?(values: Record<string, unknown>): {
+      eq(column: string, value: string): SupabaseEqChain;
+    };
     select(columns: string): {
-      eq(column: string, value: string): {
-        maybeSingle(): PromiseLike<PostgrestResultLike<unknown>>;
-        order?(
-          column: string,
-          options?: { ascending?: boolean },
-        ): PromiseLike<PostgrestResultLike<unknown[]>>;
-      };
+      eq(column: string, value: string): SupabaseEqChain;
       in?(column: string, values: string[]): PromiseLike<PostgrestResultLike<unknown>>;
     };
   };
@@ -88,9 +99,15 @@ interface SupabaseWishEnvelopeRow {
   read_at: string | null;
 }
 
+interface SupabaseWishFullRow extends SupabaseWishEnvelopeRow {
+  body: string;
+  read_at: string;
+}
+
 const TREE_COLUMNS =
   'id, slug, owner_name, greeting, unlock_date, owner_timezone, unlock_at, owner_secret_hash, created_at';
 const WISH_ENVELOPE_COLUMNS = 'id, slot, guest_name, template, created_at, read_at';
+const WISH_FULL_COLUMNS = 'id, slot, guest_name, body, template, created_at, read_at';
 
 function mapSupabaseLetterRow(row: SupabaseLetterRow): LetterRecord {
   return {
@@ -125,6 +142,18 @@ function mapSupabaseWishEnvelopeRow(row: SupabaseWishEnvelopeRow): StoredWishEnv
     template: row.template,
     createdAt: normalizeIsoTimestamp(row.created_at),
     readAt: row.read_at === null ? null : normalizeIsoTimestamp(row.read_at),
+  };
+}
+
+function mapSupabaseWishFullRow(row: SupabaseWishFullRow): StoredWishFull {
+  return {
+    id: row.id,
+    slot: Number(row.slot),
+    guestName: row.guest_name,
+    body: row.body,
+    template: row.template,
+    createdAt: normalizeIsoTimestamp(row.created_at),
+    readAt: normalizeIsoTimestamp(row.read_at),
   };
 }
 
@@ -350,6 +379,70 @@ export function createSupabaseStore(client: SupabaseLikeClient): ApiStore {
       }
 
       return (data as SupabaseWishEnvelopeRow[]).map(mapSupabaseWishEnvelopeRow);
+    },
+
+    async readWishAndMarkRead(
+      treeId: string,
+      wishId: string,
+      readAtIso: string,
+    ): Promise<StoredWishFull | null> {
+      const table = client.from('wishes');
+      if (typeof table.update !== 'function') {
+        throw new Error('Supabase client is missing .update() support');
+      }
+
+      const updateStep1 = table.update({ read_at: readAtIso }).eq('tree_id', treeId);
+      if (!updateStep1.eq) {
+        throw new Error('Supabase client is missing chained .eq() support');
+      }
+      const updateStep2 = updateStep1.eq('id', wishId);
+      if (!updateStep2.is) {
+        throw new Error('Supabase client is missing .is() support');
+      }
+      const updateStep3 = updateStep2.is('read_at', null);
+      if (!updateStep3.select) {
+        throw new Error('Supabase client is missing .select() after .update() support');
+      }
+
+      const { data: updatedData, error: updateError } = await updateStep3
+        .select(WISH_FULL_COLUMNS)
+        .maybeSingle();
+
+      if (updateError) {
+        if (updateError.code === '22P02') {
+          return null;
+        }
+        throw new Error(updateError.message || 'Failed to mark wish as read');
+      }
+
+      if (updatedData) {
+        return mapSupabaseWishFullRow(updatedData as SupabaseWishFullRow);
+      }
+
+      const selectStep1 = table.select(WISH_FULL_COLUMNS).eq('tree_id', treeId);
+      if (!selectStep1.eq) {
+        throw new Error('Supabase client is missing chained .eq() support');
+      }
+      const { data: existingData, error: selectError } = await selectStep1
+        .eq('id', wishId)
+        .maybeSingle();
+
+      if (selectError) {
+        if (selectError.code === '22P02') {
+          return null;
+        }
+        throw new Error(selectError.message || 'Failed to read wish');
+      }
+
+      if (!existingData) {
+        return null;
+      }
+
+      const row = existingData as SupabaseWishFullRow;
+      return mapSupabaseWishFullRow({
+        ...row,
+        read_at: row.read_at ?? readAtIso,
+      });
     },
   };
 }

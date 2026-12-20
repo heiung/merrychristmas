@@ -12,6 +12,7 @@ import {
   type PgQueryable,
   type StoredTreeRecord,
   type StoredWishEnvelope,
+  type StoredWishFull,
 } from './store';
 
 interface LetterRow {
@@ -52,6 +53,11 @@ interface WishEnvelopeRow {
   template: TemplateId;
   created_at: Date | string;
   read_at: Date | string | null;
+}
+
+interface WishFullRow extends WishEnvelopeRow {
+  body: string;
+  read_at: Date | string;
 }
 
 function getPgErrorCode(error: unknown): string | undefined {
@@ -101,6 +107,18 @@ function mapWishEnvelopeRow(row: WishEnvelopeRow): StoredWishEnvelope {
     template: row.template,
     createdAt: normalizeIsoTimestamp(row.created_at),
     readAt: row.read_at === null ? null : normalizeIsoTimestamp(row.read_at),
+  };
+}
+
+function mapWishFullRow(row: WishFullRow): StoredWishFull {
+  return {
+    id: row.id,
+    slot: Number(row.slot),
+    guestName: row.guest_name,
+    body: row.body,
+    template: row.template,
+    createdAt: normalizeIsoTimestamp(row.created_at),
+    readAt: normalizeIsoTimestamp(row.read_at),
   };
 }
 
@@ -348,6 +366,33 @@ export function createPgStore(db: PgQueryable): ApiStore {
       );
 
       return result.rows.map(mapWishEnvelopeRow);
+    },
+
+    async readWishAndMarkRead(
+      treeId: string,
+      wishId: string,
+      readAtIso: string,
+    ): Promise<StoredWishFull | null> {
+      try {
+        const result = await db.query<WishFullRow>(
+          `
+            UPDATE public.wishes
+            SET read_at = COALESCE(read_at, $3::timestamptz)
+            WHERE tree_id = $1::uuid
+              AND id = $2::uuid
+            RETURNING id, slot, guest_name, body, template, created_at, read_at
+          `,
+          [treeId, wishId, readAtIso],
+        );
+
+        const row = result.rows[0];
+        return row ? mapWishFullRow(row) : null;
+      } catch (error) {
+        if (getPgErrorCode(error) === '22P02') {
+          return null;
+        }
+        throw error;
+      }
     },
   };
 }

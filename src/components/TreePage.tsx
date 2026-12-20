@@ -12,6 +12,7 @@ import {
   TREE_LIMITS,
   type CreateWishResponse,
   type GetTreeResponse,
+  type TreeWishContent,
 } from '../../shared/treeValidation';
 import { copyTextToClipboard } from '../lib/clipboard';
 import {
@@ -23,11 +24,13 @@ import {
   buildInviteUrl,
   claimTreeOwnership,
   fetchTree,
+  fetchWishContent,
   TreeApiError,
 } from '../lib/treesApi';
 import { getEnvelopeSenderDisplay } from '../three/letters/envelopeSlots';
 import type { EnvelopePlacement, TreeEnvelopeItem } from '../types/scene';
 import { WishComposerModal } from './WishComposerModal';
+import { WishReaderModal } from './WishReaderModal';
 
 export interface TreePageProps {
   slug: string;
@@ -41,9 +44,13 @@ export interface TreePageProps {
   onRegisterEnvelopeSelect?: (handler: ((placement: EnvelopePlacement) => void) | null) => void;
   /** Triggers 3D envelope flight onto the server-assigned slot and invokes onLanded when finished. */
   onFlyEnvelope?: (envelope: TreeEnvelopeItem, onLanded: () => void) => void;
+  /** Triggers 3D envelope open animation for Owner after Unlock time and invokes onOpened when finished. */
+  onOpenEnvelope?: (envelope: TreeEnvelopeItem, onOpened: () => void) => boolean | void;
+  /** Closes the currently opened 3D envelope and returns camera/scene to the tree. */
+  onCloseEnvelope?: () => void;
   /** Optional hook when Guest opens the wish composer. */
   onStartWriteWish?: (treeState: GetTreeResponse) => void;
-  /** Extension seam for Ticket 09 (Owner opening an unlocked envelope). */
+  /** Optional observer hook when Owner activates an unlocked envelope. */
   onOpenUnlockedEnvelope?: (placement: EnvelopePlacement, treeState: GetTreeResponse) => void;
   /** Optional external reload counter (increment after mutations such as Ticket 11). */
   reloadVersion?: number;
@@ -130,6 +137,8 @@ export function TreePage({
   onModalVisibilityChange,
   onRegisterEnvelopeSelect,
   onFlyEnvelope,
+  onOpenEnvelope,
+  onCloseEnvelope,
   onStartWriteWish,
   onOpenUnlockedEnvelope,
   reloadVersion = 0,
@@ -139,9 +148,14 @@ export function TreePage({
   const [toast, setToast] = useState<string | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
   const [sendState, setSendState] = useState<GuestSendState>('idle');
+  const [readingWish, setReadingWish] = useState<TreeWishContent | null>(null);
 
   const toastTimerRef = useRef<number | null>(null);
   const activeAbortRef = useRef<AbortController | null>(null);
+  const readWishAbortRef = useRef<AbortController | null>(null);
+  const isOpeningWishRef = useRef(false);
+  const readingWishRef = useRef<TreeWishContent | null>(readingWish);
+  readingWishRef.current = readingWish;
   const loadStateRef = useRef<TreeLoadState>(loadState);
   loadStateRef.current = loadState;
   const isMountedRef = useRef(true);
@@ -154,13 +168,21 @@ export function TreePage({
   }, []);
 
   useEffect(() => {
+    const hadActiveRead = isOpeningWishRef.current || readingWishRef.current !== null;
+    readWishAbortRef.current?.abort();
+    readWishAbortRef.current = null;
+    isOpeningWishRef.current = false;
+    setReadingWish(null);
     setComposerOpen(false);
     setSendState('idle');
-  }, [slug]);
+    if (hadActiveRead) {
+      onCloseEnvelope?.();
+    }
+  }, [slug, onCloseEnvelope]);
 
   useEffect(() => {
-    onModalVisibilityChange?.(composerOpen);
-  }, [composerOpen, onModalVisibilityChange]);
+    onModalVisibilityChange?.(composerOpen || readingWish !== null);
+  }, [composerOpen, readingWish, onModalVisibilityChange]);
 
   const showToast = useCallback((message: string, durationMs = 2400) => {
     setToast(message);
@@ -179,6 +201,7 @@ export function TreePage({
         window.clearTimeout(toastTimerRef.current);
       }
       activeAbortRef.current?.abort();
+      readWishAbortRef.current?.abort();
     };
   }, []);
 
@@ -270,27 +293,110 @@ export function TreePage({
     };
   }, [onEnvelopesChange, onModalVisibilityChange, onRegisterEnvelopeSelect]);
 
+  const handleCloseWishReader = useCallback(() => {
+    setReadingWish(null);
+    onCloseEnvelope?.();
+  }, [onCloseEnvelope]);
+
   // Register envelope tap handler for 3D clicks & keyboard navigation
   const handleEnvelopeSelect = useCallback(
     (placement: EnvelopePlacement) => {
       const current = loadStateRef.current;
       if (current.status !== 'ready') return;
 
-      soundEngine.playSoftTap();
       const { data } = current;
       if (data.viewer !== 'owner') {
+        soundEngine.playSoftTap();
         showToast('Lời chúc này đã được niêm phong 🔒');
         return;
       }
 
       if (!data.unlocked) {
+        soundEngine.playSoftTap();
         showToast(getWaitingPhrase(data.tree.unlockDate));
         return;
       }
 
+      if (isOpeningWishRef.current || readingWishRef.current !== null) {
+        return;
+      }
+
+      isOpeningWishRef.current = true;
       onOpenUnlockedEnvelope?.(placement, data);
+
+      readWishAbortRef.current?.abort();
+      const controller = new AbortController();
+      readWishAbortRef.current = controller;
+
+      const animPromise = new Promise<void>((resolve) => {
+        if (onOpenEnvelope) {
+          const started = onOpenEnvelope(placement.envelope, resolve);
+          if (started === false) {
+            resolve();
+          }
+        } else {
+          soundEngine.playBellChime();
+          resolve();
+        }
+      });
+
+      const fetchPromise = fetchWishContent(data.tree.slug, placement.envelope.id, {
+        signal: controller.signal,
+      });
+
+      void Promise.all([fetchPromise, animPromise])
+        .then(([response]) => {
+          if (controller.signal.aborted || !isMountedRef.current) {
+            onCloseEnvelope?.();
+            return;
+          }
+
+          setLoadState((prev) => {
+            if (prev.status !== 'ready') return prev;
+            return {
+              ...prev,
+              data: {
+                ...prev.data,
+                wishes: prev.data.wishes.map((w) =>
+                  w.id === response.wish.id ? { ...w, read: true } : w,
+                ),
+              },
+            };
+          });
+          setReadingWish(response.wish);
+        })
+        .catch((err) => {
+          onCloseEnvelope?.();
+          if (controller.signal.aborted || !isMountedRef.current) {
+            return;
+          }
+
+          if (err instanceof TreeApiError && err.code === 'locked') {
+            showToast(getWaitingPhrase(data.tree.unlockDate));
+            void loadTree({ silent: true });
+            return;
+          }
+
+          if (err instanceof TreeApiError && err.code === 'not_owner') {
+            showToast('Lời chúc này đã được niêm phong 🔒');
+            void loadTree({ silent: true });
+            return;
+          }
+
+          showToast(
+            err instanceof TreeApiError
+              ? err.message
+              : 'Không thể mở lời chúc lúc này. Vui lòng thử lại nhé.',
+          );
+        })
+        .finally(() => {
+          if (readWishAbortRef.current === controller) {
+            readWishAbortRef.current = null;
+          }
+          isOpeningWishRef.current = false;
+        });
     },
-    [onOpenUnlockedEnvelope, showToast],
+    [loadTree, onCloseEnvelope, onOpenEnvelope, onOpenUnlockedEnvelope, showToast],
   );
 
   useEffect(() => {
@@ -544,9 +650,11 @@ export function TreePage({
               }`}
             >
               {data.unlocked
-                ? unreadCount > 0
-                  ? `✨ ${unreadCount} thư chưa đọc đang nhấp nháy. Chạm vào phong bì để đọc.`
-                  : 'Bạn đã đọc hết rồi 💛'
+                ? wishCount === 0
+                  ? 'Chia sẻ Link mời để bạn bè treo lời chúc lên cây nhé!'
+                  : unreadCount > 0
+                    ? `✨ ${unreadCount} thư chưa đọc đang nhấp nháy. Chạm vào phong bì để đọc.`
+                    : 'Bạn đã đọc hết rồi 💛'
                 : waitingPhrase}
             </p>
             <button
@@ -559,6 +667,12 @@ export function TreePage({
             </button>
           </section>
         </div>
+
+        <WishReaderModal
+          wish={readingWish}
+          ownerName={data.tree.ownerName}
+          onClose={handleCloseWishReader}
+        />
       </>
     );
   }

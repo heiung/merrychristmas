@@ -588,4 +588,253 @@ describe('server/db storage adapters', () => {
       },
     ]);
   });
+
+  it('reads wish content and atomically marks read_at once on both PGlite and SupabaseStore without exposing device_hash', async () => {
+    const handle = await createPgliteStore({ dataDir: 'memory' });
+    handlesToClose.push(handle);
+
+    const treeA = await handle.store.insertTree({
+      slug: 'readWishTree_A01',
+      ownerName: 'Bảo Khang',
+      greeting: '',
+      unlockDate: '2026-12-25',
+      ownerTimezone: 'Asia/Ho_Chi_Minh',
+      unlockAt: '2026-12-24T17:00:00.000Z',
+      ownerSecretHash: 'c'.repeat(64),
+      createdAt: '2026-12-20T05:00:00.000Z',
+    });
+    const treeB = await handle.store.insertTree({
+      slug: 'readWishTree_B02',
+      ownerName: 'Minh Anh',
+      greeting: '',
+      unlockDate: '2026-12-25',
+      ownerTimezone: 'Asia/Ho_Chi_Minh',
+      unlockAt: '2026-12-24T17:00:00.000Z',
+      ownerSecretHash: 'd'.repeat(64),
+      createdAt: '2026-12-20T05:01:00.000Z',
+    });
+    expect(treeA.ok && treeB.ok).toBe(true);
+    if (!treeA.ok || !treeB.ok) return;
+
+    const createdWish = await handle.store.insertWish({
+      treeSlug: treeA.tree.slug,
+      guestName: 'Ngọc Mai',
+      body: 'Chúc Giáng sinh an lành ữ ỡ ặ ẫ! 🎄',
+      template: 'parchment',
+      deviceHash: 'e'.repeat(64),
+      createdAt: '2026-12-20T07:00:00.000Z',
+    });
+    expect(createdWish.ok).toBe(true);
+    if (!createdWish.ok) return;
+
+    // Wrong tree ID -> null and does NOT mark read
+    expect(
+      await handle.store.readWishAndMarkRead(
+        treeB.tree.id,
+        createdWish.wish.id,
+        '2026-12-25T00:00:01.000Z',
+      ),
+    ).toBeNull();
+
+    // Missing or malformed wish ID -> null (never throws)
+    expect(
+      await handle.store.readWishAndMarkRead(
+        treeA.tree.id,
+        '00000000-0000-0000-0000-000000000000',
+        '2026-12-25T00:00:01.000Z',
+      ),
+    ).toBeNull();
+    expect(
+      await handle.store.readWishAndMarkRead(
+        treeA.tree.id,
+        'not-a-valid-uuid',
+        '2026-12-25T00:00:01.000Z',
+      ),
+    ).toBeNull();
+
+    // Still unread after failed lookups
+    const beforeReadList = await handle.store.listWishesForTree(treeA.tree.id);
+    expect(beforeReadList[0]?.readAt).toBeNull();
+
+    // First read sets read_at atomically and returns full content without device_hash
+    const firstReadAt = '2026-12-25T00:05:00.000Z';
+    const firstRead = await handle.store.readWishAndMarkRead(
+      treeA.tree.id,
+      createdWish.wish.id,
+      firstReadAt,
+    );
+    expect(firstRead).toEqual({
+      id: createdWish.wish.id,
+      slot: 0,
+      guestName: 'Ngọc Mai',
+      body: 'Chúc Giáng sinh an lành ữ ỡ ặ ẫ! 🎄',
+      template: 'parchment',
+      createdAt: '2026-12-20T07:00:00.000Z',
+      readAt: firstReadAt,
+    });
+    expect('deviceHash' in (firstRead as unknown as Record<string, unknown>)).toBe(false);
+    expect('device_hash' in (firstRead as unknown as Record<string, unknown>)).toBe(false);
+
+    // Subsequent read preserves the original read_at timestamp (COALESCE)
+    const secondRead = await handle.store.readWishAndMarkRead(
+      treeA.tree.id,
+      createdWish.wish.id,
+      '2026-12-25T01:30:00.000Z',
+    );
+    expect(secondRead?.readAt).toBe(firstReadAt);
+
+    // listWishesForTree reflects persisted read_at
+    const afterReadList = await handle.store.listWishesForTree(treeA.tree.id);
+    expect(afterReadList[0]?.readAt).toBe(firstReadAt);
+
+    // SupabaseStore delegation check for readWishAndMarkRead (unread -> marks once, already read -> preserves original read_at)
+    const supaTreeId = '11111111-2222-3333-4444-555555555555';
+    const supaWishId = '66666666-7777-8888-9999-aaaaaaaaaaaa';
+    const supaRow: {
+      id: string;
+      tree_id: string;
+      slot: number;
+      guest_name: string | null;
+      body: string;
+      template: 'ivory-gold';
+      created_at: string;
+      read_at: string | null;
+    } = {
+      id: supaWishId,
+      tree_id: supaTreeId,
+      slot: 2,
+      guest_name: null,
+      body: 'Lời chúc bí mật qua Supabase!',
+      template: 'ivory-gold',
+      created_at: '2026-12-20T09:00:00+00:00',
+      read_at: null,
+    };
+    const requestedColumns: string[] = [];
+
+    const supaClient: SupabaseLikeClient = {
+      rpc: async () => ({ data: true, error: null }),
+      from: (table) => {
+        expect(table).toBe('wishes');
+        return {
+          insert: () => ({
+            select: () => ({
+              single: async () => ({ data: null, error: null }),
+            }),
+          }),
+          update: (values: Record<string, unknown>) => {
+            const filters: Record<string, unknown> = {};
+            const chain = {
+              eq: (col: string, value: string) => {
+                filters[col] = value;
+                return chain;
+              },
+              is: (col: string, value: null) => {
+                filters[col] = value;
+                return chain;
+              },
+              select: (columns: string) => {
+                requestedColumns.push(columns);
+                return {
+                  maybeSingle: async () => {
+                    const matches =
+                      filters.tree_id === supaRow.tree_id &&
+                      filters.id === supaRow.id &&
+                      filters.read_at === null &&
+                      supaRow.read_at === null;
+                    if (!matches) {
+                      return { data: null, error: null };
+                    }
+                    supaRow.read_at = String(values.read_at);
+                    return {
+                      data: {
+                        id: supaRow.id,
+                        slot: supaRow.slot,
+                        guest_name: supaRow.guest_name,
+                        body: supaRow.body,
+                        template: supaRow.template,
+                        created_at: supaRow.created_at,
+                        read_at: supaRow.read_at,
+                      },
+                      error: null,
+                    };
+                  },
+                };
+              },
+              maybeSingle: async () => ({ data: null, error: null }),
+            };
+            return {
+              eq: (col: string, value: string) => chain.eq(col, value),
+            };
+          },
+          select: (columns: string) => {
+            requestedColumns.push(columns);
+            const filters: Record<string, unknown> = {};
+            const chain = {
+              eq: (col: string, value: string) => {
+                filters[col] = value;
+                return chain;
+              },
+              maybeSingle: async () => {
+                if (filters.tree_id === supaRow.tree_id && filters.id === supaRow.id) {
+                  return {
+                    data: {
+                      id: supaRow.id,
+                      slot: supaRow.slot,
+                      guest_name: supaRow.guest_name,
+                      body: supaRow.body,
+                      template: supaRow.template,
+                      created_at: supaRow.created_at,
+                      read_at: supaRow.read_at,
+                    },
+                    error: null,
+                  };
+                }
+                return { data: null, error: null };
+              },
+            };
+            return {
+              eq: (col: string, value: string) => chain.eq(col, value),
+            };
+          },
+        };
+      },
+    };
+
+    const supaStore = createSupabaseStore(supaClient);
+    const supaFirst = await supaStore.readWishAndMarkRead(
+      supaTreeId,
+      supaWishId,
+      '2026-12-25T00:10:00.000Z',
+    );
+    expect(supaFirst).toEqual({
+      id: supaWishId,
+      slot: 2,
+      guestName: null,
+      body: 'Lời chúc bí mật qua Supabase!',
+      template: 'ivory-gold',
+      createdAt: '2026-12-20T09:00:00.000Z',
+      readAt: '2026-12-25T00:10:00.000Z',
+    });
+
+    // Second read preserves original read_at via fallback SELECT
+    const supaSecond = await supaStore.readWishAndMarkRead(
+      supaTreeId,
+      supaWishId,
+      '2026-12-25T02:00:00.000Z',
+    );
+    expect(supaSecond?.readAt).toBe('2026-12-25T00:10:00.000Z');
+
+    // Missing wish returns null
+    expect(
+      await supaStore.readWishAndMarkRead(
+        supaTreeId,
+        '00000000-0000-0000-0000-000000000000',
+        '2026-12-25T02:00:00.000Z',
+      ),
+    ).toBeNull();
+
+    for (const cols of requestedColumns) {
+      expect(cols).not.toContain('device_hash');
+    }
+  });
 });

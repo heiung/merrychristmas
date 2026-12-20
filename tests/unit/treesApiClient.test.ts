@@ -6,6 +6,7 @@ import {
   createWish,
   fetchMyTrees,
   fetchTree,
+  fetchWishContent,
   TreeApiError,
 } from '../../src/lib/treesApi';
 
@@ -512,6 +513,110 @@ describe('src/lib/treesApi', () => {
         .mockRejectedValue(new Error('Network down')) as unknown as typeof fetch;
 
       await expect(fetchMyTrees()).rejects.toMatchObject({
+        name: 'TreeApiError',
+        status: 0,
+      });
+    });
+  });
+
+  describe('fetchWishContent', () => {
+    const validWishId = '11111111-2222-3333-4444-555555555555';
+    const validReadResponse = {
+      wish: {
+        id: validWishId,
+        slot: 0,
+        guestName: 'Minh Anh',
+        body: 'Chúc Giáng sinh an lành ữ ỡ ặ ẫ! 🎄',
+        template: 'velvet-red' as const,
+        createdAt: '2026-12-20T08:00:00.000Z',
+        readAt: '2026-12-25T00:01:00.000Z',
+      },
+    };
+
+    it('fetches GET /api/trees/:slug/wishes/:id with credentials same-origin and cache no-store', async () => {
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify(validReadResponse), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+      const result = await fetchWishContent('treeSlug_1234567', validWishId);
+      expect(result).toEqual(validReadResponse);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe(`/api/trees/treeSlug_1234567/wishes/${validWishId}`);
+      expect(init.method).toBe('GET');
+      expect(init.credentials).toBe('same-origin');
+      expect(init.cache).toBe('no-store');
+    });
+
+    it('rejects malformed slugs or non-UUID wish IDs client-side before calling fetch', async () => {
+      const fetchMock = vi.fn();
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+      await expect(fetchWishContent('bad', validWishId)).rejects.toMatchObject({
+        name: 'TreeApiError',
+        status: 400,
+      });
+      await expect(fetchWishContent('treeSlug_1234567', 'not-a-uuid')).rejects.toMatchObject({
+        name: 'TreeApiError',
+        status: 400,
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('maps 403 locked, 403 not_owner, 404, 502 invalid payload, and network failure to TreeApiError with exact codes', async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            error: 'Chưa tới giờ mở thư. Vui lòng chờ đến đúng ngày nhé!',
+            code: 'locked',
+          }),
+          { status: 403, headers: { 'Content-Type': 'application/json' } },
+        ),
+      ) as unknown as typeof fetch;
+
+      await expect(fetchWishContent('treeSlug_1234567', validWishId)).rejects.toMatchObject({
+        name: 'TreeApiError',
+        status: 403,
+        code: 'locked',
+      });
+
+      globalThis.fetch = vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            error: 'Lời chúc này đã được niêm phong. Chỉ chủ cây mới có thể mở đọc.',
+            code: 'not_owner',
+          }),
+          { status: 403, headers: { 'Content-Type': 'application/json' } },
+        ),
+      ) as unknown as typeof fetch;
+
+      await expect(fetchWishContent('treeSlug_1234567', validWishId)).rejects.toMatchObject({
+        name: 'TreeApiError',
+        status: 403,
+        code: 'not_owner',
+      });
+
+      globalThis.fetch = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ wish: { id: validWishId, slot: 0 } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ) as unknown as typeof fetch;
+
+      await expect(fetchWishContent('treeSlug_1234567', validWishId)).rejects.toMatchObject({
+        name: 'TreeApiError',
+        status: 502,
+      });
+
+      globalThis.fetch = vi
+        .fn()
+        .mockRejectedValue(new Error('Network down')) as unknown as typeof fetch;
+
+      await expect(fetchWishContent('treeSlug_1234567', validWishId)).rejects.toMatchObject({
         name: 'TreeApiError',
         status: 0,
       });
