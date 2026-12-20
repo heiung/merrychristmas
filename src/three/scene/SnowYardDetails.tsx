@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { QualityTier } from '../../types/scene';
 import { getCourtyardPathX, getSnowGroundHeight } from './WinterEnvironment';
 import { AlpineSpruceForest } from './AlpineSpruceForest';
+import { SantaAndReindeer } from './SantaAndReindeer';
 
 export interface SnowYardDetailsProps {
   enableShadows: boolean;
@@ -649,6 +650,14 @@ export function SnowYardDetails({
         args={[snowDriftGeometry, snowDriftMaterial, fenceData.caps.length]}
         frustumCulled={false}
         receiveShadow={enableShadows}
+      />
+
+      {/* Sculpted 3D Santa Claus, gift sack, Rudolph & companion reindeer beside the main tree */}
+      <SantaAndReindeer
+        enableShadows={enableShadows}
+        reducedMotion={reducedMotion}
+        snowDriftGeometry={snowDriftGeometry}
+        snowDriftMaterial={snowDriftMaterial}
       />
 
       {/* Lush procedural 360° surrounding alpine spruce forest matching hero tree */}
