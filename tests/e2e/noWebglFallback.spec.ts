@@ -213,7 +213,7 @@ test.describe('2D Fallback when WebGL is disabled or lost (Ticket 13)', () => {
       await expect(readerDialog.getByText('Từ: Lan Phương')).toBeVisible();
       await expect(readerDialog).toContainText(namedWishBody);
 
-      await readerDialog.getByRole('button', { name: 'Đóng thư' }).click();
+      await readerDialog.getByRole('button', { name: 'Đóng lời chúc' }).click();
       await expect(readerDialog).toHaveCount(0);
       await expect(ownerPostSlot0).toHaveAttribute('data-unread', 'false');
       await expect(ownerPostSlot0).not.toContainText('Chưa đọc');
@@ -229,7 +229,7 @@ test.describe('2D Fallback when WebGL is disabled or lost (Ticket 13)', () => {
       await expect(readerDialog.getByText('Từ: Một người bí mật')).toBeVisible();
       await expect(readerDialog).toContainText(anonWishBody);
 
-      await readerDialog.getByRole('button', { name: 'Đóng thư' }).click();
+      await readerDialog.getByRole('button', { name: 'Đóng lời chúc' }).click();
       await expect(readerDialog).toHaveCount(0);
       await expect(ownerPostSlot1).toHaveAttribute('data-unread', 'false');
       await expect(ownerPostSlot1).not.toContainText('Chưa đọc');

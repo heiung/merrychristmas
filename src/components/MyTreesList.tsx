@@ -70,7 +70,7 @@ export function MyTreesList({ onSelectTree }: MyTreesListProps) {
             <a
               href={buildTreePath(tree.slug)}
               onClick={(event) => handleLinkClick(event, tree)}
-              className="group flex min-h-[56px] w-full items-center justify-between gap-3 rounded-2xl border border-[#EED9DC] bg-white px-4 py-2.5 text-left transition-colors hover:border-[#C41E2E] hover:bg-[#FFF2F3] active:scale-[0.99]"
+              className="group flex min-h-[56px] w-full items-center justify-between gap-3 rounded-2xl border border-[#EED9DC] bg-white px-4 py-2.5 text-left transition-colors hover:border-[#C41E2E] hover:bg-[#FFF2F3] active:scale-[0.99] motion-reduce:active:scale-100"
             >
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-display text-[1.0625rem] font-bold leading-snug text-[#A81624]">
@@ -82,7 +82,7 @@ export function MyTreesList({ onSelectTree }: MyTreesListProps) {
                 </span>
               </span>
               <ChevronRight
-                className="h-5 w-5 shrink-0 text-[#C41E2E] transition-transform group-hover:translate-x-0.5"
+                className="h-5 w-5 shrink-0 text-[#C41E2E] transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0"
                 aria-hidden="true"
               />
             </a>

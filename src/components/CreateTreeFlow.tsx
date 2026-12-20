@@ -21,6 +21,7 @@ import {
   createTree,
   TreeApiError,
 } from '../lib/treesApi';
+import { useModalFocus } from '../hooks/useModalFocus';
 
 type FlowStep = 'welcome' | 'form' | 'ready';
 
@@ -102,6 +103,8 @@ export function CreateTreeFlow({
   const [showOwnerLink, setShowOwnerLink] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const formDialogRef = useRef<HTMLElement>(null);
+  const readyDialogRef = useRef<HTMLElement>(null);
 
   const inAppBrowser = useMemo(() => detectInAppBrowser(), []);
 
@@ -119,17 +122,14 @@ export function CreateTreeFlow({
     };
   }, []);
 
-  useEffect(() => {
-    if (step !== 'form' || peek) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !submitting) {
-        setStep('welcome');
-        setError(null);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [step, peek, submitting]);
+  useModalFocus(step === 'form' && !peek, formDialogRef, {
+    onEscape: () => {
+      if (submitting) return;
+      setStep('welcome');
+      setError(null);
+    },
+  });
+  useModalFocus(step === 'ready', readyDialogRef);
 
   const showToast = (message: string) => {
     setToast(message);
@@ -208,12 +208,13 @@ export function CreateTreeFlow({
     return (
       <>
         {toastBanner}
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#050914]/40 p-4">
+        <div className="modal-backdrop-enter fixed inset-0 z-30 flex items-center justify-center bg-[#050914]/40 p-4">
           <section
+            ref={readyDialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="tree-ready-title"
-            className="card-glass scroll-contain max-h-full w-full max-w-[520px] overflow-y-auto p-6"
+            className="modal-card-enter card-glass scroll-contain max-h-full w-full max-w-[520px] overflow-y-auto p-6"
           >
             <div className="eyebrow-pill">
               <Sparkles className="h-4 w-4" aria-hidden="true" />
@@ -312,12 +313,13 @@ export function CreateTreeFlow({
 
   if (step === 'form') {
     return (
-      <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#050914]/40 p-4">
+      <div className="modal-backdrop-enter fixed inset-0 z-30 flex items-center justify-center bg-[#050914]/40 p-4">
         <section
+          ref={formDialogRef}
           role="dialog"
           aria-modal="true"
           aria-labelledby="create-tree-title"
-          className="card-glass scroll-contain max-h-full w-full max-w-[500px] overflow-y-auto p-6"
+          className="modal-card-enter card-glass scroll-contain max-h-full w-full max-w-[500px] overflow-y-auto p-6"
         >
           <div className="flex items-start justify-between gap-3">
             <div>

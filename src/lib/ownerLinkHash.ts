@@ -19,26 +19,44 @@ function safeDecodeURIComponent(value: string): string {
   }
 }
 
+export interface ParsedOwnerLinkHash {
+  /** True when the fragment carries a `chu-cay` segment at all (even `#chu-cay=` with no value). */
+  present: boolean;
+  /** Trimmed, decoded secret, or null when absent or empty. */
+  secret: string | null;
+}
+
+/**
+ * Parses a Link chủ cây URL fragment (`#chu-cay=<ownerSecret>`), distinguishing
+ * "no owner segment" from "owner segment with an empty secret" so the UI can
+ * show "Link chủ cây không đúng" for the latter (spec §2.7).
+ */
+export function parseOwnerLinkHash(hash: string): ParsedOwnerLinkHash {
+  const raw = stripLeadingHash(hash);
+  if (!raw) {
+    return { present: false, secret: null };
+  }
+
+  for (const segment of raw.split('&')) {
+    if (segment === OWNER_LINK_PARAM_KEY) {
+      return { present: true, secret: null };
+    }
+    if (!segment.startsWith(OWNER_LINK_PARAM_PREFIX)) {
+      continue;
+    }
+    const decoded = safeDecodeURIComponent(segment.slice(OWNER_LINK_PARAM_PREFIX.length)).trim();
+    return { present: true, secret: decoded.length > 0 ? decoded : null };
+  }
+
+  return { present: false, secret: null };
+}
+
 /**
  * Extracts `<ownerSecret>` from a Link chủ cây URL fragment (`#chu-cay=<ownerSecret>`).
  * Returns null if the fragment is absent or carries an empty secret.
  */
 export function extractOwnerSecretFromHash(hash: string): string | null {
-  const raw = stripLeadingHash(hash);
-  if (!raw) {
-    return null;
-  }
-
-  for (const segment of raw.split('&')) {
-    if (!segment.startsWith(OWNER_LINK_PARAM_PREFIX)) {
-      continue;
-    }
-    const rawValue = segment.slice(OWNER_LINK_PARAM_PREFIX.length);
-    const decoded = safeDecodeURIComponent(rawValue).trim();
-    return decoded.length > 0 ? decoded : null;
-  }
-
-  return null;
+  return parseOwnerLinkHash(hash).secret;
 }
 
 /**

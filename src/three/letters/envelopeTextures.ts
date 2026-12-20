@@ -3,6 +3,14 @@ import { LETTER_TEMPLATES, type LetterTemplate } from '../../data/templates';
 import { waitForPrimaryFonts } from '../../lib/fontLoader';
 import type { TemplateId } from '../../../shared/templates';
 import { getEnvelopeSenderDisplay } from './envelopeSlots';
+import {
+  BoundedLruCache,
+  ENVELOPE_FRONT_CACHE_MAX_ENTRIES,
+  fitEnvelopeFrontLabel,
+  getEnvelopeFrontCacheKey,
+  getEnvelopeFrontLabelStyle,
+  normalizeEnvelopeRecipient,
+} from './envelopeFrontLabel';
 
 const ENV_W = 768;
 const ENV_H = 524;
@@ -13,10 +21,14 @@ const TAG_H = 168;
 const CP_SIZE = 512;
 const MAX_ANISOTROPY = 8;
 
-interface CachedFrontEntry {
+interface CachedPlainEntry {
   texture: THREE.CanvasTexture;
   canvas: HTMLCanvasElement;
   template: TemplateId;
+}
+
+interface CachedFrontEntry extends CachedPlainEntry {
+  recipient: string;
 }
 
 interface CachedInnerEntry {
@@ -47,10 +59,15 @@ interface ImageEntry {
 }
 
 const imageCache = new Map<string, ImageEntry>();
-const frontCache = new Map<TemplateId, CachedFrontEntry>();
-const plainCache = new Map<TemplateId, CachedFrontEntry>();
-const backCache = new Map<TemplateId, CachedFrontEntry>();
-const interiorCache = new Map<TemplateId, CachedFrontEntry>();
+const frontCache = new BoundedLruCache<CachedFrontEntry>(
+  ENVELOPE_FRONT_CACHE_MAX_ENTRIES,
+  (entry) => {
+    entry.texture.dispose();
+  },
+);
+const plainCache = new Map<TemplateId, CachedPlainEntry>();
+const backCache = new Map<TemplateId, CachedPlainEntry>();
+const interiorCache = new Map<TemplateId, CachedPlainEntry>();
 const innerCache = new Map<string, CachedInnerEntry>();
 const tagCache = new Map<string, CachedTagEntry>();
 const centerpieceCache = new Map<TemplateId, CenterpieceTextures>();
@@ -173,6 +190,47 @@ function drawPlainFromPhoto(canvas: HTMLCanvasElement, img: HTMLImageElement): v
   // Draw folded envelope texture cleanly edge-to-edge for back face & flap alignment
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+}
+
+function renderEnvelopeFrontCanvas(
+  canvas: HTMLCanvasElement,
+  template: TemplateId,
+  recipient: string,
+  bgImg?: HTMLImageElement,
+): void {
+  const tpl = LETTER_TEMPLATES[template];
+  if (bgImg) {
+    drawPlainFromPhoto(canvas, bgImg);
+  } else {
+    drawEnvelopeFallback(canvas, tpl);
+  }
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  // Render "Gửi {tên Chủ cây}" cleanly in the lower-left pocket area (clear of wax seal & right tag)
+  const labelStyle = getEnvelopeFrontLabelStyle(template);
+  const maxWidth = 440;
+  const fitted = fitEnvelopeFrontLabel(
+    recipient,
+    (text, fontSize) => {
+      ctx.font = `italic 700 ${fontSize}px "Fraunces", Georgia, serif`;
+      return ctx.measureText(text).width;
+    },
+    maxWidth,
+  );
+
+  ctx.save();
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.font = `italic 700 ${fitted.fontSize}px "Fraunces", Georgia, serif`;
+  ctx.fillStyle = labelStyle.fillStyle;
+  ctx.shadowColor = labelStyle.shadowColor;
+  ctx.shadowBlur = labelStyle.isLightInk ? 5 : 3;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 1;
+  ctx.fillText(fitted.text, 48, ENV_H - 48);
+  ctx.restore();
 }
 
 function renderInnerLetterCanvas(
@@ -803,6 +861,17 @@ function bindFontRefreshOnce(): void {
   if (fontRefreshBound || typeof document === 'undefined') return;
   fontRefreshBound = true;
   void waitForPrimaryFonts().then(() => {
+    frontCache.forEach((entry) => {
+      const tpl = LETTER_TEMPLATES[entry.template];
+      const cached = imageCache.get(tpl.envelopeImage);
+      renderEnvelopeFrontCanvas(
+        entry.canvas,
+        entry.template,
+        entry.recipient,
+        cached?.loaded ? cached.img : undefined,
+      );
+      entry.texture.needsUpdate = true;
+    });
     tagCache.forEach((entry) => {
       renderNameTagCanvas(entry.canvas, entry.template, entry.sender);
       entry.texture.needsUpdate = true;
@@ -824,27 +893,44 @@ function bindFontRefreshOnce(): void {
 
 /**
  * Generates and caches a crisp 768×524 SRGB CanvasTexture using the generated photorealistic
- * folded envelope artwork (`public/assets/letters/env-*.jpg`) with instant fallback paint.
+ * folded envelope artwork (`public/assets/letters/env-*.jpg`) inscribed with `"Gửi {tên Chủ cây}"`
+ * in Fraunces (spec §8), bounded to 32 entries with LRU disposal.
  */
 export function getEnvelopeFrontTexture(
   template: TemplateId,
-  _sender?: string | null,
-  _recipient?: string,
+  recipient = '',
 ): THREE.CanvasTexture {
-  const existing = frontCache.get(template);
+  bindFontRefreshOnce();
+  const normalizedRecipient = normalizeEnvelopeRecipient(recipient);
+  const key = getEnvelopeFrontCacheKey(template, normalizedRecipient);
+  const existing = frontCache.get(key);
   if (existing) return existing.texture;
 
   const tpl = LETTER_TEMPLATES[template];
   const canvas = document.createElement('canvas');
   canvas.width = ENV_W;
   canvas.height = ENV_H;
-  drawEnvelopeFallback(canvas, tpl);
+
+  const cachedImage = imageCache.get(tpl.envelopeImage);
+  renderEnvelopeFrontCanvas(
+    canvas,
+    template,
+    normalizedRecipient,
+    cachedImage?.loaded ? cachedImage.img : undefined,
+  );
 
   const texture = createConfiguredTexture(canvas, true);
-  frontCache.set(template, { texture, canvas, template });
+  const entry: CachedFrontEntry = {
+    texture,
+    canvas,
+    template,
+    recipient: normalizedRecipient,
+  };
+  frontCache.set(key, entry);
 
   loadImageAsset(tpl.envelopeImage, (img) => {
-    drawPlainFromPhoto(canvas, img);
+    if (frontCache.peek(key) !== entry) return;
+    renderEnvelopeFrontCanvas(canvas, template, normalizedRecipient, img);
     texture.needsUpdate = true;
   });
 
@@ -1210,7 +1296,6 @@ export function getEnvelopeBumpTexture(): THREE.CanvasTexture {
  * Disposes every cached procedural & loaded envelope CanvasTexture cleanly.
  */
 export function disposeEnvelopeTextureCache(): void {
-  frontCache.forEach((entry) => entry.texture.dispose());
   frontCache.clear();
   plainCache.forEach((entry) => entry.texture.dispose());
   plainCache.clear();

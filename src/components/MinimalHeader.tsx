@@ -59,7 +59,7 @@ export function MinimalHeader({
   return (
     <header className="pointer-events-none fixed inset-x-0 top-0 z-40 px-3 pt-[max(0.85rem,env(safe-area-inset-top,0px))] sm:px-6 lg:px-8">
       <div className="mx-auto flex max-w-[1380px] items-center justify-end">
-        <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <div className="pointer-events-auto flex shrink-0 items-center gap-2">
           {showAutoRotate && (
             <button
               type="button"

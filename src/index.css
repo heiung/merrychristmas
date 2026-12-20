@@ -247,7 +247,7 @@ body,
     border: 1px solid #f2c2c7;
     background-color: #fff0f1;
     padding: 0.25rem 1rem;
-    font-size: 0.9375rem;
+    font-size: 1rem;
     font-weight: 800;
     letter-spacing: 0.02em;
     color: #c41e2e;
@@ -659,4 +659,40 @@ body,
 }
 .text-pretty {
   text-wrap: pretty;
+}
+
+/* Modal entrance (MASTER.md): scale(0.95) + opacity 0 → rest, 320ms; never scale(0) */
+@keyframes modal-card-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes modal-fade-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.modal-backdrop-enter {
+  animation: modal-fade-enter 320ms ease-out both;
+}
+
+.modal-card-enter {
+  animation: modal-card-enter 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-card-enter {
+    /* No spatial transform under reduced motion; keep the opacity fade only */
+    animation-name: modal-fade-enter;
+  }
 }

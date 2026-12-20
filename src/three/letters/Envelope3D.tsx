@@ -320,7 +320,7 @@ export function Envelope3D({
   // Shared cached photorealistic textures (disposed globally by HangingLettersGroup on unmount)
   const textures = useMemo(() => {
     return {
-      front: getEnvelopeFrontTexture(envelope.template, envelope.senderName, envelope.recipientName),
+      front: getEnvelopeFrontTexture(envelope.template, envelope.recipientName),
       back: getEnvelopeBackTexture(envelope.template),
       interior: getEnvelopeInteriorTexture(envelope.template),
       inner: getInnerLetterTexture(envelope.template, envelope.senderName, envelope.recipientName),

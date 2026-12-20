@@ -449,6 +449,7 @@ describe.each(TARGET_FACTORIES)('HTTP API /api/trees/:slug/wishes — $name', ({
     expect(blockedRes.status).toBe(429);
     expect(blockedRes.headers.get('retry-after')).toBe('900');
     expect(blockedRes.headers.get('cache-control')).toBe('no-store');
+    expect(((await blockedRes.json()) as { code?: string }).code).toBe('rate_limited');
 
     const freshRes = await fetch(`${target.baseUrl}/api/trees/${treeC.slug}/wishes`, {
       method: 'POST',

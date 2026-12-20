@@ -197,13 +197,12 @@ export function FlyingEnvelope({ flying, reducedMotion, onLanded }: FlyingEnvelo
 
   // Per-flight styled materials (stable across parent re-renders with same envelope data)
   const envelopeTemplate = flying?.envelope.template ?? null;
-  const envelopeSender = flying?.envelope.senderName ?? null;
   const envelopeRecipient = flying?.envelope.recipientName ?? null;
 
   const letterMaterials = useMemo(() => {
     if (!envelopeTemplate || envelopeRecipient === null) return null;
     const tpl = LETTER_TEMPLATES[envelopeTemplate];
-    const frontTex = getEnvelopeFrontTexture(envelopeTemplate, envelopeSender, envelopeRecipient);
+    const frontTex = getEnvelopeFrontTexture(envelopeTemplate, envelopeRecipient);
     const plainTex = getEnvelopePlainTexture(envelopeTemplate);
 
     const core = new THREE.MeshStandardMaterial({
@@ -242,7 +241,7 @@ export function FlyingEnvelope({ flying, reducedMotion, onLanded }: FlyingEnvelo
     });
 
     return { core, front, back, flap, wax };
-  }, [envelopeTemplate, envelopeSender, envelopeRecipient]);
+  }, [envelopeTemplate, envelopeRecipient]);
 
   useEffect(() => {
     return () => {

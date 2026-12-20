@@ -571,7 +571,7 @@ describe('src/lib/treesApi', () => {
       globalThis.fetch = vi.fn().mockResolvedValue(
         new Response(
           JSON.stringify({
-            error: 'Chưa tới giờ mở thư. Vui lòng chờ đến đúng ngày nhé!',
+            error: 'Chưa tới Giờ mở. Vui lòng chờ đến đúng ngày nhé!',
             code: 'locked',
           }),
           { status: 403, headers: { 'Content-Type': 'application/json' } },
