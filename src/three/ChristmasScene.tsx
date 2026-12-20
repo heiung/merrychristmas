@@ -185,6 +185,7 @@ export default function ChristmasScene({
           enableShadows={quality.enableShadows}
           shadowMapSize={quality.shadowMapSize}
           tier={quality.tier}
+          reducedMotion={reducedMotion}
         />
 
         <ProceduralTree data={treeData} enableShadows={quality.enableShadows} />

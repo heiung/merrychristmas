@@ -11,6 +11,7 @@ interface WinterEnvironmentProps {
   enableShadows: boolean;
   shadowMapSize: number;
   tier: QualityTier;
+  reducedMotion: boolean;
 }
 
 const TERRAIN_RADIUS = 145;
@@ -341,7 +342,12 @@ if (_ywDistFade > 0.01) {
   material.needsUpdate = true;
 }
 
-export function WinterEnvironment({ enableShadows, shadowMapSize, tier }: WinterEnvironmentProps) {
+export function WinterEnvironment({
+  enableShadows,
+  shadowMapSize,
+  tier,
+  reducedMotion,
+}: WinterEnvironmentProps) {
   const skyUniforms = useMemo(
     () => ({
       uTime: { value: 0 },
@@ -568,10 +574,11 @@ export function WinterEnvironment({ enableShadows, shadowMapSize, tier }: Winter
         />
       ))}
 
-      {/* Upgraded snowy courtyard details: gifts, wrought-iron lanterns, stepping stones, split-rail fence & alpine pines */}
+      {/* Upgraded snowy courtyard details: gifts, wrought-iron lanterns, stepping stones, split-rail fence & alpine spruce forest */}
       <SnowYardDetails
         enableShadows={enableShadows}
         tier={tier}
+        reducedMotion={reducedMotion}
         snowDriftGeometry={snowDriftGeometry}
         snowDriftMaterial={snowDriftMaterial}
       />

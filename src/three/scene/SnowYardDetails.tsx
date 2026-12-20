@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { QualityTier } from '../../types/scene';
 import { getCourtyardPathX, getSnowGroundHeight } from './WinterEnvironment';
+import { AlpineSpruceForest } from './AlpineSpruceForest';
 
 export interface SnowYardDetailsProps {
   enableShadows: boolean;
   tier: QualityTier;
+  reducedMotion: boolean;
   snowDriftGeometry: THREE.BufferGeometry;
   snowDriftMaterial: THREE.MeshStandardMaterial;
 }
@@ -36,16 +38,6 @@ const LANTERN_POSITIONS: Array<[number, number]> = [
   [3.55, 2.55],
   [-4.35, -2.55],
 ];
-
-function seededRand(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 function buildLanternGlowTexture(): THREE.CanvasTexture {
   const size = 128;
@@ -290,6 +282,7 @@ function SnowLantern({
 export function SnowYardDetails({
   enableShadows,
   tier,
+  reducedMotion,
   snowDriftGeometry,
   snowDriftMaterial,
 }: SnowYardDetailsProps) {
@@ -298,21 +291,12 @@ export function SnowYardDetails({
   const fencePostsRef = useRef<THREE.InstancedMesh>(null);
   const fenceRailsRef = useRef<THREE.InstancedMesh>(null);
   const fenceCapsRef = useRef<THREE.InstancedMesh>(null);
-  const pineTrunksRef = useRef<THREE.InstancedMesh>(null);
-  const pineLowerRef = useRef<THREE.InstancedMesh>(null);
-  const pineMidRef = useRef<THREE.InstancedMesh>(null);
-  const pineTopRef = useRef<THREE.InstancedMesh>(null);
-  const pineSnowLowerRef = useRef<THREE.InstancedMesh>(null);
-  const pineSnowMidRef = useRef<THREE.InstancedMesh>(null);
-  const pineSnowTopRef = useRef<THREE.InstancedMesh>(null);
   const yardBanksRef = useRef<THREE.InstancedMesh>(null);
 
   const glowTex = useMemo(() => buildLanternGlowTexture(), []);
   const steppingStoneGeo = useMemo(() => buildSteppingStoneGeometry(), []);
   const postGeo = useMemo(() => new THREE.CylinderGeometry(0.068, 0.078, 0.88, 7), []);
   const railGeo = useMemo(() => new THREE.BoxGeometry(1, 0.075, 0.055), []);
-  const pineTrunkGeo = useMemo(() => new THREE.CylinderGeometry(0.11, 0.19, 1.0, 6), []);
-  const pineConeGeo = useMemo(() => new THREE.ConeGeometry(1, 1, 7), []);
 
   const sharedGeos = useMemo<SharedYardGeos>(
     () => ({
@@ -416,26 +400,6 @@ export function SnowYardDetails({
     [],
   );
 
-  const distantPineMat = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        color: '#1b3536',
-        roughness: 0.96,
-        metalness: 0.0,
-      }),
-    [],
-  );
-
-  const distantPineSnowMat = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        color: '#7e96b2',
-        roughness: 0.95,
-        metalness: 0.0,
-      }),
-    [],
-  );
-
   // Precompute deterministic layout arrays
   const steppingStones = useMemo(() => {
     const arr: Array<{ pos: [number, number, number]; rotY: number; scl: [number, number, number] }> = [];
@@ -488,51 +452,6 @@ export function SnowYardDetails({
 
     return { posts, rails, caps };
   }, []);
-
-  const pineData = useMemo(() => {
-    const innerTarget = tier === 'low' ? 12 : 20;
-    const outerTarget = tier === 'low' ? 10 : 22;
-    const rand = seededRand(20261224);
-    const items: Array<{ x: number; y: number; z: number; h: number; r: number }> = [];
-
-    // Keep all pines strictly outside max camera orbit radius (~26.15m) so zooming out never clips into a tree
-    // Inner midground pine ring grounding the rolling alpine hills
-    let attempts = 0;
-    while (items.length < innerTarget && attempts < 260) {
-      attempts += 1;
-      const a = rand() * Math.PI * 2;
-      const radius = 28.5 + rand() * 11.0;
-      const x = Math.sin(a) * radius;
-      const z = Math.cos(a) * radius;
-      if (z > 10.0 && Math.abs(x) < 7.0) continue;
-      const tooClose = items.some((p) => Math.hypot(p.x - x, p.z - z) < 4.0);
-      if (tooClose) continue;
-      const y = getSnowGroundHeight(x, z) - 0.14;
-      const h = 4.8 + rand() * 2.8;
-      const r = 1.35 + rand() * 0.7;
-      items.push({ x, y, z, h, r });
-    }
-
-    // Misty outer alpine forest ring fading into horizon fog (shares same 7 InstancedMeshes)
-    attempts = 0;
-    const totalTarget = innerTarget + outerTarget;
-    while (items.length < totalTarget && attempts < 360) {
-      attempts += 1;
-      const a = rand() * Math.PI * 2;
-      const radius = 42.0 + rand() * 26.0;
-      const x = Math.sin(a) * radius;
-      const z = Math.cos(a) * radius;
-      if (z > 10.0 && Math.abs(x) < 8.5) continue;
-      const tooClose = items.some((p) => Math.hypot(p.x - x, p.z - z) < 5.0);
-      if (tooClose) continue;
-      const y = getSnowGroundHeight(x, z) - 0.2;
-      const h = 5.8 + rand() * 3.8;
-      const r = 1.55 + rand() * 0.85;
-      items.push({ x, y, z, h, r });
-    }
-
-    return items;
-  }, [tier]);
 
   const snowBanks = useMemo(() => {
     const specs: Array<{ pos: [number, number]; scl: [number, number, number]; rot: number }> = [
@@ -620,68 +539,6 @@ export function SnowYardDetails({
       fenceCapsRef.current.instanceMatrix.needsUpdate = true;
     }
 
-    if (
-      pineTrunksRef.current &&
-      pineLowerRef.current &&
-      pineMidRef.current &&
-      pineTopRef.current &&
-      pineSnowLowerRef.current &&
-      pineSnowMidRef.current &&
-      pineSnowTopRef.current
-    ) {
-      quat.identity();
-      pineData.forEach((p, i) => {
-        pos.set(p.x, p.y + p.h * 0.16, p.z);
-        scl.set(p.r * 0.52, p.h * 0.34, p.r * 0.52);
-        mat.compose(pos, quat, scl);
-        pineTrunksRef.current!.setMatrixAt(i, mat);
-
-        pos.set(p.x, p.y + p.h * 0.36, p.z);
-        scl.set(p.r, p.h * 0.42, p.r);
-        mat.compose(pos, quat, scl);
-        pineLowerRef.current!.setMatrixAt(i, mat);
-
-        pos.set(p.x, p.y + p.h * 0.47, p.z);
-        scl.set(p.r * 0.8, p.h * 0.22, p.r * 0.8);
-        mat.compose(pos, quat, scl);
-        pineSnowLowerRef.current!.setMatrixAt(i, mat);
-
-        pos.set(p.x, p.y + p.h * 0.62, p.z);
-        scl.set(p.r * 0.78, p.h * 0.38, p.r * 0.78);
-        mat.compose(pos, quat, scl);
-        pineMidRef.current!.setMatrixAt(i, mat);
-
-        pos.set(p.x, p.y + p.h * 0.72, p.z);
-        scl.set(p.r * 0.6, p.h * 0.2, p.r * 0.6);
-        mat.compose(pos, quat, scl);
-        pineSnowMidRef.current!.setMatrixAt(i, mat);
-
-        pos.set(p.x, p.y + p.h * 0.85, p.z);
-        scl.set(p.r * 0.52, p.h * 0.32, p.r * 0.52);
-        mat.compose(pos, quat, scl);
-        pineTopRef.current!.setMatrixAt(i, mat);
-
-        pos.set(p.x, p.y + p.h * 0.92, p.z);
-        scl.set(p.r * 0.4, p.h * 0.18, p.r * 0.4);
-        mat.compose(pos, quat, scl);
-        pineSnowTopRef.current!.setMatrixAt(i, mat);
-      });
-
-      const n = pineData.length;
-      [
-        pineTrunksRef.current,
-        pineLowerRef.current,
-        pineMidRef.current,
-        pineTopRef.current,
-        pineSnowLowerRef.current,
-        pineSnowMidRef.current,
-        pineSnowTopRef.current,
-      ].forEach((mesh) => {
-        mesh.count = n;
-        mesh.instanceMatrix.needsUpdate = true;
-      });
-    }
-
     if (yardBanksRef.current) {
       snowBanks.forEach((b, i) => {
         pos.set(b.pos[0], b.pos[1], b.pos[2]);
@@ -694,7 +551,7 @@ export function SnowYardDetails({
       yardBanksRef.current.count = snowBanks.length;
       yardBanksRef.current.instanceMatrix.needsUpdate = true;
     }
-  }, [steppingStones, fenceData, pineData, snowBanks]);
+  }, [steppingStones, fenceData, snowBanks]);
 
   useEffect(() => {
     return () => {
@@ -702,8 +559,6 @@ export function SnowYardDetails({
       steppingStoneGeo.dispose();
       postGeo.dispose();
       railGeo.dispose();
-      pineTrunkGeo.dispose();
-      pineConeGeo.dispose();
       Object.values(sharedGeos).forEach((g) => g.dispose());
       giftBoxMats.forEach((m) => m.dispose());
       giftRibbonMats.forEach((m) => m.dispose());
@@ -712,16 +567,12 @@ export function SnowYardDetails({
       candleMat.dispose();
       lanternGlowMat.dispose();
       slateMat.dispose();
-      distantPineMat.dispose();
-      distantPineSnowMat.dispose();
     };
   }, [
     glowTex,
     steppingStoneGeo,
     postGeo,
     railGeo,
-    pineTrunkGeo,
-    pineConeGeo,
     sharedGeos,
     giftBoxMats,
     giftRibbonMats,
@@ -730,8 +581,6 @@ export function SnowYardDetails({
     candleMat,
     lanternGlowMat,
     slateMat,
-    distantPineMat,
-    distantPineSnowMat,
   ]);
 
   return (
@@ -802,41 +651,11 @@ export function SnowYardDetails({
         receiveShadow={enableShadows}
       />
 
-      {/* Distant alpine snow-laden pine forest ring grounding the horizon */}
-      <instancedMesh
-        ref={pineTrunksRef}
-        args={[pineTrunkGeo, cedarMat, pineData.length]}
-        frustumCulled={false}
-      />
-      <instancedMesh
-        ref={pineLowerRef}
-        args={[pineConeGeo, distantPineMat, pineData.length]}
-        frustumCulled={false}
-      />
-      <instancedMesh
-        ref={pineMidRef}
-        args={[pineConeGeo, distantPineMat, pineData.length]}
-        frustumCulled={false}
-      />
-      <instancedMesh
-        ref={pineTopRef}
-        args={[pineConeGeo, distantPineMat, pineData.length]}
-        frustumCulled={false}
-      />
-      <instancedMesh
-        ref={pineSnowLowerRef}
-        args={[pineConeGeo, distantPineSnowMat, pineData.length]}
-        frustumCulled={false}
-      />
-      <instancedMesh
-        ref={pineSnowMidRef}
-        args={[pineConeGeo, distantPineSnowMat, pineData.length]}
-        frustumCulled={false}
-      />
-      <instancedMesh
-        ref={pineSnowTopRef}
-        args={[pineConeGeo, distantPineSnowMat, pineData.length]}
-        frustumCulled={false}
+      {/* Lush procedural 360° surrounding alpine spruce forest matching hero tree */}
+      <AlpineSpruceForest
+        tier={tier}
+        reducedMotion={reducedMotion}
+        snowDriftMaterial={snowDriftMaterial}
       />
 
       {/* Natural sculpted snow banks hugging gifts, lanterns, path edges & fence */}

@@ -218,3 +218,110 @@ totalEmissiveRadiance += vec3(0.95, 0.97, 1.0) * (step(0.96, _drCell) * _drGlint
 
   return mat;
 }
+
+export interface AlpineSpruceSnowOptions {
+  cacheKey?: string;
+  threshold?: number;
+  softness?: number;
+  coverage?: number;
+  sparkleStrength?: number;
+  sssStrength?: number;
+}
+
+/**
+ * Local-space snow frosting shader for instanced surrounding alpine spruces.
+ * Uses per-vertex `aTipFactor` (0 at inner trunk core -> 1 at outer tips/crown)
+ * so every instanced tree carries organic snow on upper outer boughs without
+ * assuming the tree stands at world origin (0, 0).
+ */
+export function applyAlpineSpruceSnowShader(
+  material: THREE.MeshStandardMaterial,
+  opts: AlpineSpruceSnowOptions = {},
+): void {
+  const {
+    cacheKey = 'alpine-spruce-needle-snow-v5',
+    threshold = 0.7,
+    softness = 0.2,
+    coverage = 0.72,
+    sparkleStrength = 0.1,
+    sssStrength = 0.1,
+  } = opts;
+
+  material.customProgramCacheKey = () => cacheKey;
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uSpruceSnowThreshold = { value: threshold };
+    shader.uniforms.uSpruceSnowSoftness = { value: softness };
+    shader.uniforms.uSpruceSnowCoverage = { value: coverage };
+    shader.uniforms.uSpruceSnowSparkle = { value: sparkleStrength };
+    shader.uniforms.uSpruceSnowSSS = { value: sssStrength };
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+attribute float aTipFactor;
+varying float vSpruceTip;
+varying vec3 vSnowWorldPos;
+varying vec3 vSnowWorldNormal;`,
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+vSpruceTip = aTipFactor;
+vec4 _spWp = vec4( transformed, 1.0 );
+vec3 _spWn = objectNormal;
+#ifdef USE_INSTANCING
+  _spWp = instanceMatrix * _spWp;
+  _spWn = mat3( instanceMatrix ) * _spWn;
+#endif
+_spWp = modelMatrix * _spWp;
+_spWn = mat3( modelMatrix ) * _spWn;
+vSnowWorldPos = _spWp.xyz;
+vSnowWorldNormal = normalize( _spWn );`,
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying float vSpruceTip;
+varying vec3 vSnowWorldPos;
+varying vec3 vSnowWorldNormal;
+uniform float uSpruceSnowThreshold;
+uniform float uSpruceSnowSoftness;
+uniform float uSpruceSnowCoverage;
+uniform float uSpruceSnowSparkle;
+uniform float uSpruceSnowSSS;
+${SNOW_GLSL_NOISE}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+vec3 _snNorm = normalize(vSnowWorldNormal) * (gl_FrontFacing ? 1.0 : -1.0);
+float _snUp = _snNorm.y;
+float _snNoise = snowFbm3(vSnowWorldPos * 2.4 + vec3(1.4, 0.7, 2.3));
+float _snFine = snowValueNoise3(vSnowWorldPos * 7.5);
+float _snScore = _snUp + (_snNoise - 0.50) * 0.56 + (_snFine - 0.5) * 0.16 + vSpruceTip * 0.12;
+float _snMask = smoothstep(uSpruceSnowThreshold, uSpruceSnowThreshold + max(0.05, uSpruceSnowSoftness), _snScore);
+_snMask *= smoothstep(0.40, 0.80, vSpruceTip) * uSpruceSnowCoverage;
+vec3 _snCol = mix(vec3(0.78, 0.86, 0.95), vec3(0.87, 0.92, 0.98), _snFine * 0.6 + clamp(_snUp, 0.0, 1.0) * 0.4);
+diffuseColor.rgb = mix(diffuseColor.rgb, _snCol, _snMask);`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+roughnessFactor = mix(roughnessFactor, 0.88, _snMask);`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+vec3 _snViewDir = normalize(cameraPosition - vSnowWorldPos);
+float _snSide = 1.0 - clamp(abs(dot(_snNorm, _snViewDir)), 0.0, 1.0);
+totalEmissiveRadiance += vec3(0.04, 0.095, 0.19) * uSpruceSnowSSS * _snMask * (0.45 + 0.55 * _snSide);
+float _snCell = snowHash31(floor(vSnowWorldPos * 14.0));
+float _snTwinkle = pow(max(0.0, 1.0 - abs(fract(_snCell * 17.3 + dot(_snViewDir, vec3(3.1, 2.7, 4.3))) - 0.5) * 2.0), 10.0);
+totalEmissiveRadiance += vec3(0.90, 0.94, 1.0) * (step(0.96, _snCell) * _snTwinkle * _snMask * uSpruceSnowSparkle);`,
+      );
+  };
+  material.needsUpdate = true;
+}
