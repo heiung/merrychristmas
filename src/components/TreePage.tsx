@@ -14,8 +14,17 @@ import {
   type GetTreeResponse,
 } from '../../shared/treeValidation';
 import { copyTextToClipboard } from '../lib/clipboard';
+import {
+  buildCleanUrlWithoutOwnerHash,
+  extractOwnerSecretFromHash,
+} from '../lib/ownerLinkHash';
 import { soundEngine } from '../lib/soundEngine';
-import { buildInviteUrl, fetchTree, TreeApiError } from '../lib/treesApi';
+import {
+  buildInviteUrl,
+  claimTreeOwnership,
+  fetchTree,
+  TreeApiError,
+} from '../lib/treesApi';
 import { getEnvelopeSenderDisplay } from '../three/letters/envelopeSlots';
 import type { EnvelopePlacement, TreeEnvelopeItem } from '../types/scene';
 import { WishComposerModal } from './WishComposerModal';
@@ -47,6 +56,55 @@ type TreeLoadState =
   | { status: 'not-found' }
   | { status: 'error'; message: string }
   | { status: 'ready'; data: GetTreeResponse; anchor: ServerCountdownAnchor };
+
+type OwnerClaimOutcome = { ok: true } | { ok: false; message: string };
+
+interface PendingOwnerClaim {
+  promise: Promise<OwnerClaimOutcome>;
+}
+
+/**
+ * Deduplicates in-flight Link chủ cây claims across React StrictMode double-mounts
+ * after `#chu-cay=...` has already been stripped from `window.location.hash`.
+ */
+const pendingOwnerClaims = new Map<string, PendingOwnerClaim>();
+
+function consumeOwnerClaimFromLocation(slug: string): PendingOwnerClaim | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+
+  const secret = extractOwnerSecretFromHash(window.location.hash);
+  const currentRelativeUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  const cleanUrl = buildCleanUrlWithoutOwnerHash(window.location);
+
+  if (cleanUrl !== currentRelativeUrl) {
+    window.history.replaceState(null, '', cleanUrl);
+  }
+
+  if (secret) {
+    const entry: PendingOwnerClaim = {
+      promise: claimTreeOwnership(slug, secret)
+        .then((): OwnerClaimOutcome => ({ ok: true }))
+        .catch((err): OwnerClaimOutcome => ({
+          ok: false,
+          message: err instanceof TreeApiError ? err.message : 'Link chủ cây không đúng',
+        })),
+    };
+
+    pendingOwnerClaims.set(slug, entry);
+    void entry.promise.finally(() => {
+      window.setTimeout(() => {
+        if (pendingOwnerClaims.get(slug) === entry) {
+          pendingOwnerClaims.delete(slug);
+        }
+      }, 30_000);
+    });
+    return entry;
+  }
+
+  return pendingOwnerClaims.get(slug) ?? null;
+}
 
 /**
  * Converts `GET /api/trees/:slug` response wishes into display-only 3D envelope items.
@@ -104,7 +162,7 @@ export function TreePage({
     onModalVisibilityChange?.(composerOpen);
   }, [composerOpen, onModalVisibilityChange]);
 
-  const showToast = useCallback((message: string) => {
+  const showToast = useCallback((message: string, durationMs = 2400) => {
     setToast(message);
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
@@ -112,7 +170,7 @@ export function TreePage({
     toastTimerRef.current = window.setTimeout(() => {
       setToast(null);
       toastTimerRef.current = null;
-    }, 2400);
+    }, durationMs);
   }, []);
 
   useEffect(() => {
@@ -135,6 +193,19 @@ export function TreePage({
       }
 
       try {
+        let claimNotice: string | null = null;
+        const pendingClaim = consumeOwnerClaimFromLocation(slug);
+        if (pendingClaim) {
+          const claimOutcome = await pendingClaim.promise;
+          if (controller.signal.aborted) return;
+          if (pendingOwnerClaims.get(slug) === pendingClaim) {
+            pendingOwnerClaims.delete(slug);
+          }
+          if (!claimOutcome.ok) {
+            claimNotice = claimOutcome.message;
+          }
+        }
+
         const data = await fetchTree(slug, { signal: controller.signal });
         if (controller.signal.aborted) return;
 
@@ -142,6 +213,9 @@ export function TreePage({
         const anchor = createCountdownAnchor(data.unlockAt, data.serverNow, capturedAtPerfMs);
         setRemainingMs(getRemainingUnlockMs(anchor, capturedAtPerfMs));
         setLoadState({ status: 'ready', data, anchor });
+        if (claimNotice) {
+          showToast(claimNotice, 4500);
+        }
       } catch (err) {
         if (controller.signal.aborted) return;
 
@@ -167,6 +241,16 @@ export function TreePage({
   useEffect(() => {
     void loadTree();
   }, [loadTree, reloadVersion]);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      if (extractOwnerSecretFromHash(window.location.hash)) {
+        void loadTree();
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [loadTree]);
 
   // Keep 3D scene envelopes synced with the loaded Tree
   const envelopes = useMemo(

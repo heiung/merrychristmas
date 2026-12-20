@@ -1,5 +1,6 @@
 import type { AdjustableClock, ServerClock } from './clock';
 import type { ApiStore } from './db/store';
+import { handleClaimTree } from './handlers/claimTree';
 import { handleCreateLetter, handleGetLetterBySlug } from './handlers/letters';
 import { handleGetMyTrees } from './handlers/myTrees';
 import { handleTestClock } from './handlers/testClock';
@@ -65,17 +66,24 @@ export function createApiApp(deps: ApiAppDeps): ApiApp {
       }
 
       if (normalizedPath.startsWith('/api/trees/')) {
-        const rest = normalizedPath.slice('/api/trees/'.length);
-        const parts = rest.split('/');
-        if (parts.length === 1) {
-          return handleGetTreeBySlug(req, parts[0], {
+        const subPath = normalizedPath.slice('/api/trees/'.length);
+        const segments = subPath.split('/');
+        if (segments.length === 1 && segments[0]) {
+          return handleGetTreeBySlug(req, segments[0], {
             getStore: deps.getStore,
             clock: deps.clock,
             env,
           });
         }
-        if (parts.length === 2 && parts[1] === 'wishes') {
-          return handleCreateWish(req, parts[0], {
+        if (segments.length === 2 && segments[0] && segments[1] === 'wishes') {
+          return handleCreateWish(req, segments[0], {
+            getStore: deps.getStore,
+            clock: deps.clock,
+            env,
+          });
+        }
+        if (segments.length === 2 && segments[0] && segments[1] === 'claim') {
+          return handleClaimTree(req, segments[0], {
             getStore: deps.getStore,
             clock: deps.clock,
             env,
