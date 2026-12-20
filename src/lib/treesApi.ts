@@ -3,6 +3,7 @@ import {
   OWNER_SECRET_REGEX,
   TREE_LIMITS,
   TREE_SLUG_REGEX,
+  WISH_ID_REGEX,
   validateCreateTreeInput,
   validateCreateWishInput,
   type CreateTreeFieldName,
@@ -13,7 +14,9 @@ import {
   type CreateWishResponse,
   type GetMyTreesResponse,
   type GetTreeResponse,
+  type ReadWishResponse,
   type TreeSummary,
+  type TreeWishContent,
   type TreeWishEnvelope,
 } from '../../shared/treeValidation';
 
@@ -558,4 +561,115 @@ export async function fetchMyTrees(options: FetchTreeOptions = {}): Promise<Tree
   }
 
   return data.trees;
+}
+
+function isValidTreeWishContent(value: unknown): value is TreeWishContent {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Record<string, unknown>;
+  if (typeof candidate.id !== 'string' || !WISH_ID_REGEX.test(candidate.id)) return false;
+  if (
+    typeof candidate.slot !== 'number' ||
+    !Number.isInteger(candidate.slot) ||
+    candidate.slot < 0 ||
+    candidate.slot >= TREE_LIMITS.capacity
+  ) {
+    return false;
+  }
+  if (candidate.guestName !== null && typeof candidate.guestName !== 'string') return false;
+  if (typeof candidate.body !== 'string' || candidate.body.trim().length < 1) return false;
+  if (!isValidTemplateId(candidate.template)) return false;
+  if (typeof candidate.createdAt !== 'string' || Number.isNaN(Date.parse(candidate.createdAt))) {
+    return false;
+  }
+  if (typeof candidate.readAt !== 'string' || Number.isNaN(Date.parse(candidate.readAt))) {
+    return false;
+  }
+  return true;
+}
+
+function isValidReadWishResponse(value: unknown): value is ReadWishResponse {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Record<string, unknown>;
+  return isValidTreeWishContent(candidate.wish);
+}
+
+export async function fetchWishContent(
+  slug: string,
+  wishId: string,
+  options: FetchTreeOptions = {},
+): Promise<ReadWishResponse> {
+  const trimmedSlug = slug.trim();
+  if (!TREE_SLUG_REGEX.test(trimmedSlug)) {
+    throw new TreeApiError('Mã liên kết cây thông không hợp lệ.', 400);
+  }
+
+  const trimmedWishId = wishId.trim();
+  if (!WISH_ID_REGEX.test(trimmedWishId)) {
+    throw new TreeApiError('Mã lời chúc không hợp lệ.', 400);
+  }
+
+  let response: Response;
+  try {
+    response = await fetchWithTimeout(
+      `/api/trees/${encodeURIComponent(trimmedSlug)}/wishes/${encodeURIComponent(trimmedWishId)}`,
+      {
+        method: 'GET',
+        cache: 'no-store',
+        headers: {
+          Accept: 'application/json',
+        },
+      },
+      options.signal,
+    );
+  } catch (error) {
+    if (options.signal?.aborted) {
+      throw error;
+    }
+    if (error instanceof TreeApiError) {
+      throw error;
+    }
+    throw new TreeApiError(
+      'Không thể kết nối tới máy chủ. Vui lòng kiểm tra mạng và thử lại nhé.',
+      0,
+    );
+  }
+
+  if (!response.ok) {
+    let code: string | undefined;
+    let message =
+      response.status === 404
+        ? 'Không tìm thấy lời chúc này trên cây thông.'
+        : 'Không thể mở lời chúc lúc này. Vui lòng thử lại sau.';
+
+    try {
+      const errData = (await response.json()) as { error?: unknown; code?: unknown };
+      if (typeof errData.code === 'string' && errData.code.trim().length > 0) {
+        code = errData.code.trim();
+      }
+      if (typeof errData.error === 'string' && errData.error.trim().length > 0) {
+        message = errData.error.trim();
+      } else if (code === 'locked') {
+        message = 'Chưa tới giờ mở thư. Vui lòng chờ đến đúng ngày nhé!';
+      } else if (code === 'not_owner') {
+        message = 'Lời chúc này đã được niêm phong. Chỉ chủ cây mới có thể mở đọc.';
+      }
+    } catch {
+      // Keep fallback Vietnamese error message
+    }
+
+    throw new TreeApiError(message, response.status, undefined, code);
+  }
+
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch {
+    throw new TreeApiError('Phản hồi từ máy chủ không hợp lệ. Vui lòng thử lại.', 502);
+  }
+
+  if (!isValidReadWishResponse(data)) {
+    throw new TreeApiError('Dữ liệu lời chúc trả về không hợp lệ. Vui lòng thử lại.', 502);
+  }
+
+  return data;
 }

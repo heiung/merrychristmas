@@ -28,6 +28,8 @@ export function countUnicodeChars(value: string): number {
 
 export const TREE_SLUG_REGEX = /^[A-Za-z0-9_-]{12,32}$/;
 export const OWNER_SECRET_REGEX = /^[A-Za-z0-9_-]{22,128}$/;
+export const WISH_ID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface CreateTreeInput {
   ownerName: string;
@@ -118,6 +120,24 @@ export interface CreateWishResponse {
   wish: TreeWishEnvelope;
   /** Present when per-device wish tracking is active (Ticket 08). */
   guestWishesUsed?: number;
+}
+
+/**
+ * Full wish content returned strictly to the Tree's Owner from Unlock time onward
+ * via `GET /api/trees/:slug/wishes/:id`. Never includes `device_hash`.
+ */
+export interface TreeWishContent {
+  id: string;
+  slot: number;
+  guestName: string | null;
+  body: string;
+  template: TemplateId;
+  createdAt: string;
+  readAt: string;
+}
+
+export interface ReadWishResponse {
+  wish: TreeWishContent;
 }
 
 export type CreateWishFieldName = 'guestName' | 'body' | 'template';
