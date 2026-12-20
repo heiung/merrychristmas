@@ -4,9 +4,13 @@ import {
   TREE_LIMITS,
   TREE_SLUG_REGEX,
   validateCreateTreeInput,
+  validateCreateWishInput,
   type CreateTreeFieldName,
   type CreateTreeInput,
   type CreateTreeResponse,
+  type CreateWishFieldName,
+  type CreateWishInput,
+  type CreateWishResponse,
   type GetMyTreesResponse,
   type GetTreeResponse,
   type TreeSummary,
@@ -16,19 +20,24 @@ import {
 const REQUEST_TIMEOUT_MS = 12_000;
 const BASE_PREFIX = (import.meta.env?.BASE_URL || '/').replace(/\/+$/, '');
 
+export type TreeApiFieldName = CreateTreeFieldName | CreateWishFieldName;
+
 export class TreeApiError extends Error {
   readonly status: number;
-  readonly fieldErrors?: Partial<Record<CreateTreeFieldName, string[]>>;
+  readonly fieldErrors?: Partial<Record<TreeApiFieldName, string[]>>;
+  readonly code?: string;
 
   constructor(
     message: string,
     status: number,
-    fieldErrors?: Partial<Record<CreateTreeFieldName, string[]>>,
+    fieldErrors?: Partial<Record<TreeApiFieldName, string[]>>,
+    code?: string,
   ) {
     super(message);
     this.name = 'TreeApiError';
     this.status = status;
     this.fieldErrors = fieldErrors;
+    this.code = code;
   }
 }
 
@@ -319,6 +328,111 @@ export async function fetchTree(
   }
 
   return data;
+}
+
+export async function createWish(
+  slug: string,
+  input: CreateWishInput,
+): Promise<CreateWishResponse> {
+  const trimmedSlug = slug.trim();
+  if (!TREE_SLUG_REGEX.test(trimmedSlug)) {
+    throw new TreeApiError('Mã liên kết cây thông không hợp lệ.', 400);
+  }
+
+  const validation = validateCreateWishInput(input);
+  if (!validation.success) {
+    throw new TreeApiError(validation.error, 400, validation.fieldErrors);
+  }
+
+  let response: Response;
+  try {
+    response = await fetchWithTimeout(`/api/trees/${encodeURIComponent(trimmedSlug)}/wishes`, {
+      method: 'POST',
+      cache: 'no-store',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        guestName: validation.data.guestName,
+        anonymous: validation.data.guestName === null,
+        body: validation.data.body,
+        template: validation.data.template,
+      }),
+    });
+  } catch (error) {
+    if (error instanceof TreeApiError) {
+      throw error;
+    }
+    const isAbort = error instanceof DOMException && error.name === 'AbortError';
+    throw new TreeApiError(
+      isAbort
+        ? 'Kết nối tới máy chủ quá lâu. Vui lòng thử lại nhé.'
+        : 'Không thể kết nối tới máy chủ. Vui lòng kiểm tra mạng và thử lại nhé.',
+      0,
+    );
+  }
+
+  if (!response.ok) {
+    let code: string | undefined;
+    let fieldErrors: Partial<Record<CreateWishFieldName, string[]>> | undefined;
+    let message = 'Không thể gửi lời chúc lúc này. Vui lòng thử lại sau.';
+
+    try {
+      const errData = (await response.json()) as {
+        error?: unknown;
+        code?: unknown;
+        fieldErrors?: Partial<Record<CreateWishFieldName, string[]>>;
+      };
+      if (typeof errData.code === 'string' && errData.code.trim().length > 0) {
+        code = errData.code.trim();
+      }
+      if (typeof errData.error === 'string' && errData.error.trim().length > 0) {
+        message = errData.error.trim();
+      } else if (code === 'tree_full') {
+        message = 'Cây vừa đầy mất rồi. Chữ của bạn vẫn còn ở đây để sao chép lại nhé.';
+      } else if (code === 'device_limit') {
+        message = 'Bạn đã gửi 2 lời chúc cho cây này rồi.';
+      } else if (response.status === 429) {
+        message =
+          'Bạn đã gửi quá nhiều lời chúc trong thời gian ngắn. Vui lòng chờ 15 phút rồi thử lại.';
+      }
+      if (errData.fieldErrors && typeof errData.fieldErrors === 'object') {
+        fieldErrors = errData.fieldErrors;
+      }
+    } catch {
+      if (response.status === 429) {
+        message =
+          'Bạn đã gửi quá nhiều lời chúc trong thời gian ngắn. Vui lòng chờ 15 phút rồi thử lại.';
+      }
+    }
+
+    throw new TreeApiError(message, response.status, fieldErrors, code);
+  }
+
+  let data: { wish?: unknown; guestWishesUsed?: unknown };
+  try {
+    data = (await response.json()) as { wish?: unknown; guestWishesUsed?: unknown };
+  } catch {
+    throw new TreeApiError('Phản hồi từ máy chủ không hợp lệ. Vui lòng thử lại.', 502);
+  }
+
+  if (!isValidTreeWishEnvelope(data.wish)) {
+    throw new TreeApiError('Dữ liệu lời chúc trả về không hợp lệ. Vui lòng thử lại.', 502);
+  }
+
+  const result: CreateWishResponse = {
+    wish: data.wish,
+  };
+  if (
+    typeof data.guestWishesUsed === 'number' &&
+    Number.isInteger(data.guestWishesUsed) &&
+    data.guestWishesUsed >= 0
+  ) {
+    result.guestWishesUsed = data.guestWishesUsed;
+  }
+
+  return result;
 }
 
 export async function claimTreeOwnership(

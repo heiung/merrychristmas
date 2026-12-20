@@ -205,6 +205,9 @@ export function App() {
   const [audioEnabled, setAudioEnabled] = useState(() => soundEngine.isEnabled());
 
   const pendingFlyLetterRef = useRef<LetterRecord | null>(null);
+  const pendingTreeFlyCallbackRef = useRef<{ envelopeId: string; onLanded: () => void } | null>(
+    null,
+  );
 
   const isLegacyRoute = route.kind === 'legacy-letter';
 
@@ -271,6 +274,13 @@ export function App() {
   }, []);
 
   const handleFlyComplete = useCallback((envelope: TreeEnvelopeItem) => {
+    if (pendingTreeFlyCallbackRef.current?.envelopeId === envelope.id) {
+      const { onLanded } = pendingTreeFlyCallbackRef.current;
+      pendingTreeFlyCallbackRef.current = null;
+      onLanded();
+      return;
+    }
+
     const landed =
       pendingFlyLetterRef.current?.slug === envelope.id
         ? pendingFlyLetterRef.current
@@ -294,6 +304,7 @@ export function App() {
   // Resolve pathname on initial load and browser back/forward navigation
   const resolveRoute = useCallback(async (pathname: string) => {
     const parsed = parseAppRoute(pathname);
+    pendingTreeFlyCallbackRef.current = null;
     setRoute(parsed);
 
     if (parsed.kind !== 'legacy-letter') {
@@ -379,13 +390,23 @@ export function App() {
 
   const handleNavigateHome = useCallback(() => {
     soundEngine.playSoftTap();
+    pendingTreeFlyCallbackRef.current = null;
+    envelopeFlow.reset();
     setCreateFlowModalOpen(false);
     setTreeModalOpen(false);
     if (window.location.pathname !== HOME_PATH) {
       window.history.pushState({}, '', HOME_PATH);
     }
     setRoute({ kind: 'home' });
-  }, []);
+  }, [envelopeFlow.reset]);
+
+  const handleFlyTreeEnvelope = useCallback(
+    (envelope: TreeEnvelopeItem, onLanded: () => void) => {
+      pendingTreeFlyCallbackRef.current = { envelopeId: envelope.id, onLanded };
+      envelopeFlow.flyEnvelope(envelope);
+    },
+    [envelopeFlow.flyEnvelope],
+  );
 
   const handleRegisterTreeEnvelopeSelect = useCallback(
     (handler: ((placement: EnvelopePlacement) => void) | null) => {
@@ -507,6 +528,11 @@ export function App() {
 
   const handleContextLost = useCallback(() => {
     setWebglStatus('context-lost');
+    if (pendingTreeFlyCallbackRef.current) {
+      const { onLanded } = pendingTreeFlyCallbackRef.current;
+      pendingTreeFlyCallbackRef.current = null;
+      onLanded();
+    }
   }, []);
 
   const handleUserInteract = useCallback(() => {
@@ -605,6 +631,7 @@ export function App() {
             onEnvelopesChange={setTreeEnvelopes}
             onModalVisibilityChange={setTreeModalOpen}
             onRegisterEnvelopeSelect={handleRegisterTreeEnvelopeSelect}
+            onFlyEnvelope={handleFlyTreeEnvelope}
           />
         )}
 

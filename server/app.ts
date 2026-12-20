@@ -5,6 +5,7 @@ import { handleCreateLetter, handleGetLetterBySlug } from './handlers/letters';
 import { handleGetMyTrees } from './handlers/myTrees';
 import { handleTestClock } from './handlers/testClock';
 import { handleCreateTree, handleGetTreeBySlug } from './handlers/trees';
+import { handleCreateWish } from './handlers/wishes';
 import { jsonResponse, type ApiRequest, type ApiResponse } from './http';
 
 export interface ApiAppDeps {
@@ -69,6 +70,13 @@ export function createApiApp(deps: ApiAppDeps): ApiApp {
         const segments = subPath.split('/');
         if (segments.length === 1 && segments[0]) {
           return handleGetTreeBySlug(req, segments[0], {
+            getStore: deps.getStore,
+            clock: deps.clock,
+            env,
+          });
+        }
+        if (segments.length === 2 && segments[0] && segments[1] === 'wishes') {
+          return handleCreateWish(req, segments[0], {
             getStore: deps.getStore,
             clock: deps.clock,
             env,

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, Feather, RotateCw, TreePine } from 'lucide-react';
+import { formatUnlockDateVi } from '../../shared/treeDates';
 import {
   createCountdownAnchor,
   formatCountdownLabel,
@@ -7,7 +8,11 @@ import {
   getWaitingPhrase,
   type ServerCountdownAnchor,
 } from '../../shared/treePresentation';
-import { TREE_LIMITS, type GetTreeResponse } from '../../shared/treeValidation';
+import {
+  TREE_LIMITS,
+  type CreateWishResponse,
+  type GetTreeResponse,
+} from '../../shared/treeValidation';
 import { copyTextToClipboard } from '../lib/clipboard';
 import {
   buildCleanUrlWithoutOwnerHash,
@@ -22,6 +27,7 @@ import {
 } from '../lib/treesApi';
 import { getEnvelopeSenderDisplay } from '../three/letters/envelopeSlots';
 import type { EnvelopePlacement, TreeEnvelopeItem } from '../types/scene';
+import { WishComposerModal } from './WishComposerModal';
 
 export interface TreePageProps {
   slug: string;
@@ -33,13 +39,17 @@ export interface TreePageProps {
   onModalVisibilityChange?: (isModalOpen: boolean) => void;
   /** Registers TreePage's 3D/keyboard envelope tap handler with App / <ChristmasScene>. */
   onRegisterEnvelopeSelect?: (handler: ((placement: EnvelopePlacement) => void) | null) => void;
-  /** Extension seam for Ticket 07 (Guest 2-step wish composer). */
+  /** Triggers 3D envelope flight onto the server-assigned slot and invokes onLanded when finished. */
+  onFlyEnvelope?: (envelope: TreeEnvelopeItem, onLanded: () => void) => void;
+  /** Optional hook when Guest opens the wish composer. */
   onStartWriteWish?: (treeState: GetTreeResponse) => void;
   /** Extension seam for Ticket 09 (Owner opening an unlocked envelope). */
   onOpenUnlockedEnvelope?: (placement: EnvelopePlacement, treeState: GetTreeResponse) => void;
-  /** Optional external reload counter (increment after mutations such as Ticket 07/11). */
+  /** Optional external reload counter (increment after mutations such as Ticket 11). */
   reloadVersion?: number;
 }
+
+type GuestSendState = 'idle' | 'flying' | 'landed';
 
 type TreeLoadState =
   | { status: 'loading' }
@@ -119,6 +129,7 @@ export function TreePage({
   onEnvelopesChange,
   onModalVisibilityChange,
   onRegisterEnvelopeSelect,
+  onFlyEnvelope,
   onStartWriteWish,
   onOpenUnlockedEnvelope,
   reloadVersion = 0,
@@ -126,11 +137,30 @@ export function TreePage({
   const [loadState, setLoadState] = useState<TreeLoadState>({ status: 'loading' });
   const [remainingMs, setRemainingMs] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [sendState, setSendState] = useState<GuestSendState>('idle');
 
   const toastTimerRef = useRef<number | null>(null);
   const activeAbortRef = useRef<AbortController | null>(null);
   const loadStateRef = useRef<TreeLoadState>(loadState);
   loadStateRef.current = loadState;
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    setComposerOpen(false);
+    setSendState('idle');
+  }, [slug]);
+
+  useEffect(() => {
+    onModalVisibilityChange?.(composerOpen);
+  }, [composerOpen, onModalVisibilityChange]);
 
   const showToast = useCallback((message: string, durationMs = 2400) => {
     setToast(message);
@@ -317,8 +347,62 @@ export function TreePage({
 
   const handleWriteWishClick = (data: GetTreeResponse) => {
     soundEngine.playSoftTap();
+    setSendState('idle');
+    setComposerOpen(true);
     onStartWriteWish?.(data);
   };
+
+  const handleWishCreated = useCallback(
+    (result: CreateWishResponse) => {
+      const current = loadStateRef.current;
+      setComposerOpen(false);
+
+      if (current.status !== 'ready') {
+        setSendState('landed');
+        return;
+      }
+
+      const ownerName = current.data.tree.ownerName;
+
+      // Append the persisted wish onto its server-assigned fixed slot immediately
+      setLoadState((prev) => {
+        if (prev.status !== 'ready') return prev;
+        const existingWithoutNew = prev.data.wishes.filter((w) => w.id !== result.wish.id);
+        const nextWishes = [...existingWithoutNew, result.wish].sort((a, b) => a.slot - b.slot);
+        return {
+          ...prev,
+          data: {
+            ...prev.data,
+            wishes: nextWishes,
+            guestWishesUsed:
+              result.guestWishesUsed !== undefined
+                ? result.guestWishesUsed
+                : prev.data.guestWishesUsed,
+          },
+        };
+      });
+
+      const envelopeItem: TreeEnvelopeItem = {
+        id: result.wish.id,
+        slot: result.wish.slot,
+        senderName: result.wish.guestName,
+        recipientName: ownerName,
+        template: result.wish.template,
+      };
+
+      if (onFlyEnvelope) {
+        setSendState('flying');
+        onFlyEnvelope(envelopeItem, () => {
+          if (isMountedRef.current) {
+            setSendState('landed');
+          }
+        });
+      } else {
+        setSendState('landed');
+      }
+    },
+    [onFlyEnvelope],
+  );
 
   const toastBanner = toast ? (
     <div
@@ -489,43 +573,85 @@ export function TreePage({
       {toastBanner}
       {hoverChip}
 
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]">
-        <section
-          aria-label={`Cây thông của ${data.tree.ownerName}`}
-          className="card-glass pointer-events-auto w-full max-w-[490px] px-6 py-5 text-center"
-        >
-          <h1 className="eyebrow-pill max-w-full break-words">
-            {`Cây thông của ${data.tree.ownerName}`}
-          </h1>
-          {data.tree.greeting && (
-            <p className="mt-3 font-serif text-[1.25rem] font-semibold italic leading-[1.5] text-[#8F1523] break-words sm:text-[1.35rem]">
-              {`“${data.tree.greeting}”`}
-            </p>
-          )}
-          <p
-            className={`mt-2.5 text-[1rem] font-bold ${
-              isFull ? 'text-[#C41E2E]' : 'text-[#4A383A]'
-            }`}
+      {sendState === 'landed' ? (
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]">
+          <section
+            aria-label={`Đã treo lời chúc lên cây của ${data.tree.ownerName}`}
+            className="card-glass pointer-events-auto w-full max-w-[490px] px-6 py-5 text-center"
           >
-            {isFull ? 'Cây đã đầy' : `${wishCount} lời chúc · còn ${remainingSlots} chỗ`}
-          </p>
-          {!isFull && (
-            <button
-              type="button"
-              disabled={!canWriteMore}
-              onClick={() => handleWriteWishClick(data)}
-              className="btn-crimson mt-4 inline-flex min-h-[54px] w-full items-center justify-center gap-2.5 rounded-full px-7 text-[1.08rem] font-extrabold cursor-pointer disabled:cursor-not-allowed disabled:opacity-55 sm:w-auto"
+            <h1 className="font-display text-[1.5rem] font-bold leading-snug text-[#C41E2E] break-words">
+              {`Đã treo lời chúc lên cây của ${data.tree.ownerName} 🎉`}
+            </h1>
+            <p className="mt-1.5 text-[1.05rem] font-semibold text-[#3D2B2D]">
+              {`${data.tree.ownerName} sẽ mở vào ngày ${formatUnlockDateVi(data.tree.unlockDate)}.`}
+            </p>
+            <div className="mt-4 flex flex-wrap justify-center gap-2.5">
+              {canWriteMore && (
+                <button
+                  type="button"
+                  onClick={() => handleWriteWishClick(data)}
+                  className="btn-outline inline-flex min-h-[48px] items-center justify-center px-5 text-[1rem] font-bold cursor-pointer"
+                >
+                  Viết thêm
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onGoHome}
+                className="btn-crimson inline-flex min-h-[48px] items-center justify-center rounded-xl px-6 text-[1.05rem] font-extrabold cursor-pointer"
+              >
+                Tạo cây của bạn
+              </button>
+            </div>
+          </section>
+        </div>
+      ) : sendState === 'idle' ? (
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]">
+          <section
+            aria-label={`Cây thông của ${data.tree.ownerName}`}
+            className="card-glass pointer-events-auto w-full max-w-[490px] px-6 py-5 text-center"
+          >
+            <h1 className="eyebrow-pill max-w-full break-words">
+              {`Cây thông của ${data.tree.ownerName}`}
+            </h1>
+            {data.tree.greeting && (
+              <p className="mt-3 font-serif text-[1.25rem] font-semibold italic leading-[1.5] text-[#8F1523] break-words sm:text-[1.35rem]">
+                {`“${data.tree.greeting}”`}
+              </p>
+            )}
+            <p
+              className={`mt-2.5 text-[1rem] font-bold ${
+                isFull ? 'text-[#C41E2E]' : 'text-[#4A383A]'
+              }`}
             >
-              <Feather className="h-5 w-5" aria-hidden="true" />
-              <span>
-                {canWriteMore
-                  ? `Viết thư cho ${data.tree.ownerName}`
-                  : 'Bạn đã gửi đủ 2 lời chúc'}
-              </span>
-            </button>
-          )}
-        </section>
-      </div>
+              {isFull ? 'Cây đã đầy' : `${wishCount} lời chúc · còn ${remainingSlots} chỗ`}
+            </p>
+            {!isFull && (
+              <button
+                type="button"
+                disabled={!canWriteMore}
+                onClick={() => handleWriteWishClick(data)}
+                className="btn-crimson mt-4 inline-flex min-h-[54px] w-full items-center justify-center gap-2.5 rounded-full px-7 text-[1.08rem] font-extrabold cursor-pointer disabled:cursor-not-allowed disabled:opacity-55 sm:w-auto"
+              >
+                <Feather className="h-5 w-5" aria-hidden="true" />
+                <span>
+                  {canWriteMore
+                    ? `Viết thư cho ${data.tree.ownerName}`
+                    : 'Bạn đã gửi đủ 2 lời chúc'}
+                </span>
+              </button>
+            )}
+          </section>
+        </div>
+      ) : null}
+
+      <WishComposerModal
+        isOpen={composerOpen}
+        treeSlug={data.tree.slug}
+        ownerName={data.tree.ownerName}
+        onClose={() => setComposerOpen(false)}
+        onWishCreated={handleWishCreated}
+      />
     </>
   );
 }

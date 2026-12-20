@@ -3,6 +3,7 @@ import {
   buildInviteUrl,
   buildOwnerUrl,
   createTree,
+  createWish,
   fetchMyTrees,
   fetchTree,
   TreeApiError,
@@ -225,6 +226,203 @@ describe('src/lib/treesApi', () => {
         .mockRejectedValue(new Error('Network down')) as unknown as typeof fetch;
 
       await expect(fetchTree('treeSlug_1234567')).rejects.toMatchObject({
+        name: 'TreeApiError',
+        status: 0,
+      });
+    });
+  });
+
+  describe('createWish', () => {
+    const validCreateWishResponse = {
+      wish: {
+        id: 'wish-uuid-01',
+        slot: 0,
+        guestName: 'Minh Anh',
+        template: 'velvet-red' as const,
+        createdAt: '2026-12-20T08:00:00.000Z',
+      },
+    };
+
+    it('posts sanitized named & anonymous wishes to POST /api/trees/:slug/wishes with credentials same-origin and cache no-store', async () => {
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify(validCreateWishResponse), {
+            status: 201,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              wish: {
+                ...validCreateWishResponse.wish,
+                id: 'wish-uuid-02',
+                slot: 1,
+                guestName: null,
+              },
+            }),
+            {
+              status: 201,
+              headers: { 'Content-Type': 'application/json' },
+            },
+          ),
+        );
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+      const named = await createWish('treeSlug_1234567', {
+        guestName: '  Minh Anh  ',
+        anonymous: false,
+        body: '  Chúc Giáng sinh vui vẻ!  ',
+        template: 'velvet-red',
+      });
+      expect(named).toEqual(validCreateWishResponse);
+
+      const [url1, init1] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url1).toBe('/api/trees/treeSlug_1234567/wishes');
+      expect(init1.method).toBe('POST');
+      expect(init1.credentials).toBe('same-origin');
+      expect(init1.cache).toBe('no-store');
+      expect(JSON.parse(String(init1.body))).toEqual({
+        guestName: 'Minh Anh',
+        anonymous: false,
+        body: 'Chúc Giáng sinh vui vẻ!',
+        template: 'velvet-red',
+      });
+
+      const anon = await createWish('treeSlug_1234567', {
+        guestName: 'Tên bị bỏ qua',
+        anonymous: true,
+        body: 'Ẩn danh gửi tặng bạn',
+        template: 'velvet-red',
+      });
+      expect(anon.wish.guestName).toBeNull();
+      const [, init2] = fetchMock.mock.calls[1] as [string, RequestInit];
+      expect(JSON.parse(String(init2.body))).toEqual({
+        guestName: null,
+        anonymous: true,
+        body: 'Ẩn danh gửi tặng bạn',
+        template: 'velvet-red',
+      });
+    });
+
+    it('rejects malformed slugs and invalid wish inputs client-side before calling fetch', async () => {
+      const fetchMock = vi.fn();
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+      await expect(
+        createWish('bad', {
+          guestName: 'An',
+          body: 'Hi',
+          template: 'kraft',
+        }),
+      ).rejects.toMatchObject({ name: 'TreeApiError', status: 400 });
+
+      await expect(
+        createWish('treeSlug_1234567', {
+          guestName: '   ',
+          anonymous: false,
+          body: 'Chúc Giáng sinh!',
+          template: 'kraft',
+        }),
+      ).rejects.toMatchObject({
+        name: 'TreeApiError',
+        status: 400,
+        message: 'Nhập tên hoặc chọn ẩn danh nhé.',
+      });
+
+      await expect(
+        createWish('treeSlug_1234567', {
+          guestName: 'An',
+          anonymous: false,
+          body: '   ',
+          template: 'kraft',
+        }),
+      ).rejects.toMatchObject({
+        name: 'TreeApiError',
+        status: 400,
+        message: 'Viết đôi dòng lời chúc trước đã.',
+      });
+
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('maps 409 tree_full, 409 device_limit, 500, and network errors to TreeApiError with code and zero localStorage fallback', async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            error: 'Cây vừa đầy mất rồi. Chữ của bạn vẫn còn ở đây để sao chép lại nhé.',
+            code: 'tree_full',
+          }),
+          { status: 409, headers: { 'Content-Type': 'application/json' } },
+        ),
+      ) as unknown as typeof fetch;
+
+      await expect(
+        createWish('treeSlug_1234567', {
+          guestName: 'An',
+          body: 'Chúc Giáng sinh!',
+          template: 'kraft',
+        }),
+      ).rejects.toMatchObject({
+        name: 'TreeApiError',
+        status: 409,
+        code: 'tree_full',
+        message: 'Cây vừa đầy mất rồi. Chữ của bạn vẫn còn ở đây để sao chép lại nhé.',
+      });
+
+      globalThis.fetch = vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            error: 'Bạn đã gửi 2 lời chúc cho cây này rồi.',
+            code: 'device_limit',
+          }),
+          { status: 409, headers: { 'Content-Type': 'application/json' } },
+        ),
+      ) as unknown as typeof fetch;
+
+      await expect(
+        createWish('treeSlug_1234567', {
+          guestName: 'An',
+          body: 'Chúc Giáng sinh!',
+          template: 'kraft',
+        }),
+      ).rejects.toMatchObject({
+        name: 'TreeApiError',
+        status: 409,
+        code: 'device_limit',
+      });
+
+      globalThis.fetch = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ error: 'Lỗi máy chủ' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ) as unknown as typeof fetch;
+
+      await expect(
+        createWish('treeSlug_1234567', {
+          guestName: 'An',
+          body: 'Chúc Giáng sinh!',
+          template: 'kraft',
+        }),
+      ).rejects.toMatchObject({
+        name: 'TreeApiError',
+        status: 500,
+        message: 'Lỗi máy chủ',
+      });
+
+      globalThis.fetch = vi
+        .fn()
+        .mockRejectedValue(new Error('Failed to fetch')) as unknown as typeof fetch;
+
+      await expect(
+        createWish('treeSlug_1234567', {
+          guestName: 'An',
+          body: 'Chúc Giáng sinh!',
+          template: 'kraft',
+        }),
+      ).rejects.toMatchObject({
         name: 'TreeApiError',
         status: 0,
       });

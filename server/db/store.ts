@@ -40,6 +40,42 @@ export type InsertTreeResult =
   | { ok: true; tree: StoredTreeRecord }
   | { ok: false; code: 'duplicate_slug' | 'db_error'; cause?: unknown };
 
+export interface CreateWishParams {
+  treeSlug: string;
+  guestName: string | null;
+  body: string;
+  template: TemplateId;
+  deviceHash?: string;
+  maxCapacity?: number;
+  maxPerDevice?: number | null;
+  createdAt: string;
+}
+
+export interface StoredWishMetadata {
+  id: string;
+  slot: number;
+  guestName: string | null;
+  template: TemplateId;
+  createdAt: string;
+}
+
+export interface StoredWishEnvelope extends StoredWishMetadata {
+  readAt: string | null;
+}
+
+export type InsertWishResult =
+  | {
+      ok: true;
+      wish: StoredWishMetadata;
+      deviceWishCount: number;
+    }
+  | {
+      ok: false;
+      code: 'not_found' | 'tree_full' | 'device_limit' | 'db_error';
+      deviceWishCount?: number;
+      cause?: unknown;
+    };
+
 export interface PgQueryable {
   query<T = Record<string, unknown>>(
     sql: string,
@@ -68,6 +104,10 @@ export interface ApiStore {
   getTreeBySlug(slug: string): Promise<StoredTreeRecord | null>;
 
   getTreesBySlugs(slugs: string[]): Promise<StoredTreeRecord[]>;
+
+  insertWish(params: CreateWishParams): Promise<InsertWishResult>;
+
+  listWishesForTree(treeId: string): Promise<StoredWishEnvelope[]>;
 }
 
 export function normalizeIsoDate(value: Date | string): string {

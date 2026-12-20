@@ -1,9 +1,15 @@
 import { useMemo } from 'react';
 import type { LetterRecord } from '../../shared/letterValidation';
 import { LETTER_TEMPLATES } from '../data/templates';
+import { ANONYMOUS_SENDER_LABEL } from '../types/scene';
 
 export interface LetterStationeryCardProps {
-  letter: Pick<LetterRecord, 'sender' | 'recipient' | 'body' | 'template' | 'created_at'>;
+  letter: Omit<
+    Pick<LetterRecord, 'sender' | 'recipient' | 'body' | 'template' | 'created_at'>,
+    'sender'
+  > & {
+    sender: string | null;
+  };
   compact?: boolean;
   className?: string;
 }
@@ -31,7 +37,7 @@ export function LetterStationeryCard({
   const formattedDate = useMemo(() => formatVietnameseDate(letter.created_at), [letter.created_at]);
 
   const recipientDisplay = letter.recipient.trim() || 'Người thương';
-  const senderDisplay = letter.sender.trim() || 'Một người gửi ấm áp';
+  const senderDisplay = (letter.sender ?? '').trim() || ANONYMOUS_SENDER_LABEL;
   const hasBody = letter.body.trim().length > 0;
   const isParchment = template.id === 'parchment';
   const isDark = Boolean(template.isDarkCard);
