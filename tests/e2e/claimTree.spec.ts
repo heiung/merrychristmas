@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { getDefaultUnlockDate } from '../../shared/treeDates';
+import type { CreateTreeResponse } from '../../shared/treeValidation';
 import { createIsolatedSession, DEFAULT_E2E_BASE_URL } from './helpers/sessions';
 
 interface CapturedRequest {
@@ -9,7 +11,8 @@ interface CapturedRequest {
 }
 
 test.describe('Owner claims Tree via Link chủ cây (Ticket 11)', () => {
-  test('Session B claims ownership via Link chủ cây without leaking secret in any other request, clears URL hash, persists on plain Link mời; Session C sees Guest view + notice on wrong link', async ({
+  test('Session B claims ownership via Link chủ cây without leaking secret in any other request, clears URL hash, persists on plain Link mời, and lists claimed Tree in "Cây của tôi"', async ({
+    browser,
     baseURL,
     request,
   }) => {
@@ -24,7 +27,7 @@ test.describe('Owner claims Tree via Link chủ cây (Ticket 11)', () => {
     let ownerSecret = '';
 
     // 1. Session A creates a Tree and reads Link mời + Link chủ cây from "Cây đã sẵn sàng"
-    const sessionA = await createIsolatedSession({ baseURL: appOrigin });
+    const sessionA = await createIsolatedSession({ browser, baseURL: appOrigin });
     const sessionAErrors: Error[] = [];
     sessionA.page.on('pageerror', (err) => sessionAErrors.push(err));
 
@@ -65,8 +68,8 @@ test.describe('Owner claims Tree via Link chủ cây (Ticket 11)', () => {
       await sessionA.close();
     }
 
-    // 2. Session B (fresh browser & cookie jar) opens Link chủ cây and records ALL HTTP requests
-    const sessionB = await createIsolatedSession({ baseURL: appOrigin });
+    // 2. Session B (fresh browser context & cookie jar) opens Link chủ cây and records ALL HTTP requests
+    const sessionB = await createIsolatedSession({ browser, baseURL: appOrigin });
     const sessionBErrors: Error[] = [];
     const capturedRequests: CapturedRequest[] = [];
     sessionB.page.on('pageerror', (err) => sessionBErrors.push(err));
@@ -129,13 +132,45 @@ test.describe('Owner claims Tree via Link chủ cây (Ticket 11)', () => {
       }
       expect(JSON.parse(claimReq.postData ?? '{}')).toEqual({ ownerSecret });
 
+      // Cross-ticket check (Tickets 11 & 12): claimed Tree appears in "Cây của tôi" on Home
+      await pageB.goto('/');
+      const myTreesSectionB = pageB.getByRole('region', { name: 'Cây của tôi' });
+      await expect(myTreesSectionB).toBeVisible();
+      const claimedTreeLink = myTreesSectionB.getByRole('link', {
+        name: /Cây thông của Bảo Khang/,
+      });
+      await expect(claimedTreeLink).toBeVisible();
+      await expect(claimedTreeLink).toHaveAttribute('href', `/cay/${slug}`);
+      await claimedTreeLink.click();
+      await expect(pageB).toHaveURL(new RegExp(`/cay/${slug}$`));
+      await expect(pageB.getByText('Cây của bạn', { exact: true })).toBeVisible();
+
       expect(sessionBErrors).toEqual([]);
     } finally {
       await sessionB.close();
     }
+  });
 
-    // 3. Session C (fresh browser & cookie jar) opens a WRONG Link chủ cây
-    const sessionC = await createIsolatedSession({ baseURL: appOrigin });
+  test('Session C opens a wrong Link chủ cây and sees Guest view with notice and no owner cookie', async ({
+    browser,
+    baseURL,
+    request,
+  }) => {
+    const appOrigin = baseURL ?? DEFAULT_E2E_BASE_URL;
+    const createRes = await request.post('/api/trees', {
+      data: {
+        ownerName: 'Bảo Khang',
+        greeting: 'Gửi cho mình vài lời chúc ấm áp nhé!',
+        unlockDate: getDefaultUnlockDate(new Date(), 'Asia/Ho_Chi_Minh'),
+        timeZone: 'Asia/Ho_Chi_Minh',
+      },
+    });
+    expect(createRes.status()).toBe(201);
+    const created = (await createRes.json()) as CreateTreeResponse;
+    const slug = created.tree.slug;
+
+    // Session C (fresh browser context & cookie jar) opens a WRONG Link chủ cây
+    const sessionC = await createIsolatedSession({ browser, baseURL: appOrigin });
     const sessionCErrors: Error[] = [];
     sessionC.page.on('pageerror', (err) => sessionCErrors.push(err));
 
