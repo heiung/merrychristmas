@@ -5,6 +5,7 @@ import { createIsolatedSession, DEFAULT_E2E_BASE_URL } from './helpers/sessions'
 
 test.describe('Guest sends Wishes onto a Tree (Ticket 07)', () => {
   test('Guest sends 1 named wish and 1 anonymous wish; Owner reloads and sees both at slots 0 & 1; keyboard activation shows role-specific messages', async ({
+    browser,
     baseURL,
     request,
   }) => {
@@ -15,7 +16,10 @@ test.describe('Guest sends Wishes onto a Tree (Ticket 07)', () => {
     await request.get('/api/trees/warmup-slug-0000');
 
     const appOrigin = baseURL ?? DEFAULT_E2E_BASE_URL;
+    // Reuse Playwright's worker browser for Owner and launch a dedicated Chromium process for Guest
+    // so both sessions have isolated cookie jars & GPU processes without spawning 3 browsers at once.
     const ownerSession = await createIsolatedSession({
+      browser,
       baseURL: appOrigin,
       reducedMotion: 'reduce',
     });
@@ -46,9 +50,6 @@ test.describe('Guest sends Wishes onto a Tree (Ticket 07)', () => {
       await expect(
         ownerPage.getByRole('heading', { level: 1, name: 'Chưa có lời chúc nào' }),
       ).toBeVisible();
-
-      // Park Owner tab in background while Guest uses WebGL so two SwiftShader loops don't fight for CPU
-      const ownerPauseTab = await ownerSession.context.newPage();
 
       // 2. Session B (Guest) opens the Invite link in an isolated browser & cookie jar
       guestSession = await createIsolatedSession({
@@ -159,9 +160,7 @@ test.describe('Guest sends Wishes onto a Tree (Ticket 07)', () => {
       await guestSession.close();
       guestSession = null;
 
-      // 4. Session A (Owner) returns to /cay/<slug>, reloads, and sees both envelopes at exact slots 0 & 1
-      await ownerPauseTab.close();
-      await ownerPage.bringToFront();
+      // 4. Session A (Owner) reloads /cay/<slug> and sees both envelopes at exact slots 0 & 1
       await ownerPage.reload();
       await expect(ownerPage.locator('canvas[role="img"]')).toBeVisible();
       await expect(
