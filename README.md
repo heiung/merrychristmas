@@ -61,7 +61,7 @@ Dự án có bộ kiểm thử ba mức, chạy trực tiếp trên Windows / ma
 | Lệnh | Phạm vi |
 | --- | --- |
 | `npm run test:unit` | Unit tests cho luật nghiệp vụ thuần trong `tests/unit/` (ngày mở, múi giờ, câu chờ, validate Cây & Lời chúc, xếp chỗ treo, cookie, route, fallback 2D…) |
-| `npm run test:integration` | Integration tests gọi HTTP thật tới `/api/*`, kiểm thử `PgStore` & `SupabaseStore`, Vercel adapter và áp toàn bộ `supabase/migrations/001`–`004` lên Postgres nhúng tạo mới (`@electric-sql/pglite`) |
+| `npm run test:integration` | Integration tests gọi HTTP thật tới `/api/*`, kiểm thử `PgStore` & `SupabaseStore`, Vercel adapter và áp toàn bộ `supabase/migrations/001`–`005` lên Postgres nhúng tạo mới (`@electric-sql/pglite`) |
 | `npm test` | Chạy toàn bộ **unit** + **integration** tests (Vitest) |
 | `npm run test:e2e` | E2E bằng Playwright Chromium với WebGL phần mềm (SwiftShader), nhiều phiên cookie độc lập cho Chủ cây & Khách, dịch đồng hồ máy chủ và giả lập trình duyệt Zalo |
 | `npm run typecheck` | Kiểm tra kiểu TypeScript (`tsc --noEmit`) |
@@ -153,15 +153,16 @@ christmas-tree/
 
 > **⚠️ Bảo mật:** Tuyệt đối không gắn tiền tố `VITE_` cho bất kỳ khóa bí mật nào và không commit tệp `.env`. Mọi bảng đều bật **RLS** và thu hồi quyền trực tiếp từ `public`, `anon`, `authenticated`; chỉ API phía server dùng `service_role`.
 
-### Bước 2: Chạy SQL Migrations (`001` → `004`)
-Chạy lần lượt cả 4 tệp trong `supabase/migrations/` theo đúng thứ tự:
+### Bước 2: Chạy SQL Migrations (`001` → `005`)
+Chạy lần lượt cả 5 tệp trong `supabase/migrations/` theo đúng thứ tự:
 
 1. [`supabase/migrations/001_create_letters.sql`](supabase/migrations/001_create_letters.sql) — khởi tạo bảng `public.api_rate_limits` và hàm nguyên tử `public.check_and_increment_rate_limit`.
 2. [`supabase/migrations/002_create_trees.sql`](supabase/migrations/002_create_trees.sql) — tạo bảng `public.trees`, ràng buộc toàn vẹn và bật RLS.
 3. [`supabase/migrations/003_create_wishes.sql`](supabase/migrations/003_create_wishes.sql) — tạo bảng `public.wishes`, ràng buộc unique `(tree_id, slot)` và RPC `public.insert_wish` khóa dòng `FOR UPDATE` để cấp chỗ 0–13 nguyên tử.
 4. [`supabase/migrations/004_drop_legacy_letters.sql`](supabase/migrations/004_drop_legacy_letters.sql) — **xóa vĩnh viễn** bảng `public.letters`, hàm `public.get_letter_by_slug` và dữ liệu cũ trong `public.api_rate_limits` (giữ nguyên bảng và hàm chống spam).
+5. [`supabase/migrations/005_grant_service_role.sql`](supabase/migrations/005_grant_service_role.sql) — cấp rõ quyền bảng cho `service_role` (dự án Supabase mới không còn tự cấp; thiếu bước này mọi API đọc/ghi Cây đều lỗi 500).
 
-**Cách A — Supabase SQL Editor:** Mở **SQL Editor → New query**, lần lượt dán và chạy từng tệp `001` → `004`.
+**Cách A — Supabase SQL Editor:** Mở **SQL Editor → New query**, lần lượt dán và chạy từng tệp `001` → `005`.
 
 **Cách B — Supabase CLI:**
 ```bash

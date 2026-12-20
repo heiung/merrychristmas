@@ -46,6 +46,7 @@ describe('Postgres migrations, legacy cleanup (004), and rate-limit SQL function
     expect(testDb.appliedMigrations).toContain('002_create_trees.sql');
     expect(testDb.appliedMigrations).toContain('003_create_wishes.sql');
     expect(testDb.appliedMigrations).toContain('004_drop_legacy_letters.sql');
+    expect(testDb.appliedMigrations).toContain('005_grant_service_role.sql');
 
     // Legacy table public.letters and RPC public.get_letter_by_slug must no longer exist
     const legacyTableCheck = await testDb.db.query<{ exists: boolean }>(
@@ -158,6 +159,31 @@ describe('Postgres migrations, legacy cleanup (004), and rate-limit SQL function
       wish_service_exec: true,
       wish_anon_exec: false,
       wish_auth_exec: false,
+    });
+  });
+
+  it('005_grant_service_role.sql grants service_role the table privileges the API needs, without widening anon/authenticated', async () => {
+    testDb = await createTestDatabase();
+
+    const result = await testDb.db.query<Record<string, boolean>>(
+      `
+        select
+          has_table_privilege('service_role', 'public.trees', 'SELECT') as trees_select,
+          has_table_privilege('service_role', 'public.trees', 'INSERT') as trees_insert,
+          has_table_privilege('service_role', 'public.wishes', 'SELECT') as wishes_select,
+          has_table_privilege('service_role', 'public.wishes', 'UPDATE') as wishes_update,
+          has_table_privilege('anon', 'public.trees', 'SELECT') as anon_trees_select,
+          has_table_privilege('authenticated', 'public.wishes', 'SELECT') as auth_wishes_select
+      `,
+    );
+
+    expect(result.rows[0]).toEqual({
+      trees_select: true,
+      trees_insert: true,
+      wishes_select: true,
+      wishes_update: true,
+      anon_trees_select: false,
+      auth_wishes_select: false,
     });
   });
 
