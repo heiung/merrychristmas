@@ -108,6 +108,8 @@ export interface ApiStore {
   insertWish(params: CreateWishParams): Promise<InsertWishResult>;
 
   listWishesForTree(treeId: string): Promise<StoredWishEnvelope[]>;
+
+  countWishesForDevice(treeId: string, deviceHash: string): Promise<number>;
 }
 
 export function normalizeIsoDate(value: Date | string): string {

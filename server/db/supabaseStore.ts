@@ -22,6 +22,7 @@ interface PostgrestErrorLike {
 interface PostgrestResultLike<T> {
   data: T | null;
   error: PostgrestErrorLike | null;
+  count?: number | null;
 }
 
 export interface SupabaseLikeClient {
@@ -35,9 +36,13 @@ export interface SupabaseLikeClient {
         single(): PromiseLike<PostgrestResultLike<unknown>>;
       };
     };
-    select(columns: string): {
+    select(
+      columns: string,
+      options?: { count?: 'exact' | 'planned' | 'estimated'; head?: boolean },
+    ): {
       eq(column: string, value: string): {
         maybeSingle(): PromiseLike<PostgrestResultLike<unknown>>;
+        eq?(column: string, value: string): PromiseLike<PostgrestResultLike<unknown>>;
         order?(
           column: string,
           options?: { ascending?: boolean },
@@ -350,6 +355,27 @@ export function createSupabaseStore(client: SupabaseLikeClient): ApiStore {
       }
 
       return (data as SupabaseWishEnvelopeRow[]).map(mapSupabaseWishEnvelopeRow);
+    },
+
+    async countWishesForDevice(treeId: string, deviceHash: string): Promise<number> {
+      if (!deviceHash) {
+        return 0;
+      }
+
+      const query = client
+        .from('wishes')
+        .select('id', { count: 'exact', head: true })
+        .eq('tree_id', treeId);
+      if (!query.eq) {
+        throw new Error('Supabase client is missing chained .eq() support');
+      }
+
+      const { count, error } = await query.eq('device_hash', deviceHash);
+      if (error) {
+        throw new Error(error.message || 'Failed to count wishes for device');
+      }
+
+      return typeof count === 'number' && Number.isFinite(count) ? count : 0;
     },
   };
 }

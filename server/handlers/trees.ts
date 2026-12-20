@@ -10,6 +10,7 @@ import {
 } from '../../shared/treeValidation';
 import type { ServerClock } from '../clock';
 import type { ApiStore, StoredTreeRecord, StoredWishEnvelope } from '../db/store';
+import { getDeviceTokenFromRequest, hashDeviceToken } from '../deviceCookies';
 import {
   DEFAULT_MAX_BODY_BYTES,
   jsonResponse,
@@ -213,12 +214,29 @@ export async function handleGetTreeBySlug(
     }
   }
 
+  let guestWishesUsed: number | undefined;
+  if (viewer === 'guest') {
+    const deviceToken = getDeviceTokenFromRequest(req);
+    if (deviceToken) {
+      const deviceHash = hashDeviceToken(deviceToken, ctx.env);
+      try {
+        guestWishesUsed = await store.countWishesForDevice(tree.id, deviceHash);
+      } catch {
+        return jsonResponse(500, {
+          error: 'Không thể tải thông tin cây thông lúc này. Vui lòng thử lại sau.',
+        });
+      }
+    } else {
+      guestWishesUsed = 0;
+    }
+  }
+
   const nowDate = ctx.clock.now();
   const serverNow = nowDate.toISOString();
   const unlockAtMs = Date.parse(tree.unlockAt);
   const unlocked = Number.isFinite(unlockAtMs) && nowDate.getTime() >= unlockAtMs;
 
-  // Public envelope metadata only — NEVER include wish body or device hash
+  // Public envelope metadata only — NEVER include wish body, raw device token, or device hash
   const wishes: TreeWishEnvelope[] = storedWishes.map((wish) => ({
     id: wish.id,
     slot: wish.slot,
@@ -235,6 +253,7 @@ export async function handleGetTreeBySlug(
     unlocked,
     unlockAt: tree.unlockAt,
     serverNow,
+    ...(guestWishesUsed !== undefined ? { guestWishesUsed } : {}),
   };
 
   return jsonResponse(200, body, {

@@ -349,5 +349,23 @@ export function createPgStore(db: PgQueryable): ApiStore {
 
       return result.rows.map(mapWishEnvelopeRow);
     },
+
+    async countWishesForDevice(treeId: string, deviceHash: string): Promise<number> {
+      if (!deviceHash) {
+        return 0;
+      }
+
+      const result = await db.query<{ count: number | string }>(
+        `
+          SELECT count(*)::integer AS count
+          FROM public.wishes
+          WHERE tree_id = $1
+            AND device_hash = $2
+        `,
+        [treeId, deviceHash],
+      );
+
+      return Number(result.rows[0]?.count ?? 0);
+    },
   };
 }

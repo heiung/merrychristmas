@@ -588,4 +588,125 @@ describe('server/db storage adapters', () => {
       },
     ]);
   });
+
+  it('counts wishes per (treeId, deviceHash) independently across trees on both PGlite and SupabaseStore', async () => {
+    const handle = await createPgliteStore({ dataDir: 'memory' });
+    handlesToClose.push(handle);
+
+    const treeA = await handle.store.insertTree({
+      slug: 'treeCountDev_001',
+      ownerName: 'Duy',
+      greeting: '',
+      unlockDate: '2026-12-25',
+      ownerTimezone: 'Asia/Ho_Chi_Minh',
+      unlockAt: '2026-12-24T17:00:00.000Z',
+      ownerSecretHash: 'a'.repeat(64),
+      createdAt: '2026-12-20T05:00:00.000Z',
+    });
+    const treeB = await handle.store.insertTree({
+      slug: 'treeCountDev_002',
+      ownerName: 'Lan',
+      greeting: '',
+      unlockDate: '2026-12-25',
+      ownerTimezone: 'Asia/Ho_Chi_Minh',
+      unlockAt: '2026-12-24T17:00:00.000Z',
+      ownerSecretHash: 'b'.repeat(64),
+      createdAt: '2026-12-20T05:00:00.000Z',
+    });
+    expect(treeA.ok).toBe(true);
+    expect(treeB.ok).toBe(true);
+    if (!treeA.ok || !treeB.ok) return;
+
+    const deviceHash1 = '1'.repeat(64);
+    const deviceHash2 = '2'.repeat(64);
+
+    // Empty device hash always returns 0 without counting empty-hash rows
+    expect(await handle.store.countWishesForDevice(treeA.tree.id, '')).toBe(0);
+    expect(await handle.store.countWishesForDevice(treeA.tree.id, deviceHash1)).toBe(0);
+
+    await handle.store.insertWish({
+      treeSlug: treeA.tree.slug,
+      guestName: 'Khách 1',
+      body: 'Chúc 1',
+      template: 'kraft',
+      deviceHash: deviceHash1,
+      maxPerDevice: 2,
+      createdAt: '2026-12-20T06:00:00.000Z',
+    });
+    await handle.store.insertWish({
+      treeSlug: treeA.tree.slug,
+      guestName: 'Khách 1 lần 2',
+      body: 'Chúc 2',
+      template: 'snowfall',
+      deviceHash: deviceHash1,
+      maxPerDevice: 2,
+      createdAt: '2026-12-20T06:01:00.000Z',
+    });
+    await handle.store.insertWish({
+      treeSlug: treeB.tree.slug,
+      guestName: 'Khách 1 cây B',
+      body: 'Chúc cây B',
+      template: 'velvet-red',
+      deviceHash: deviceHash1,
+      maxPerDevice: 2,
+      createdAt: '2026-12-20T06:02:00.000Z',
+    });
+
+    expect(await handle.store.countWishesForDevice(treeA.tree.id, deviceHash1)).toBe(2);
+    expect(await handle.store.countWishesForDevice(treeA.tree.id, deviceHash2)).toBe(0);
+    expect(await handle.store.countWishesForDevice(treeB.tree.id, deviceHash1)).toBe(1);
+
+    // SupabaseStore delegation check for countWishesForDevice
+    const countQueries: Array<{
+      table: string;
+      columns: string;
+      options: unknown;
+      filters: Array<[string, string]>;
+    }> = [];
+
+    const supaClient: SupabaseLikeClient = {
+      rpc: async () => ({ data: null, error: null }),
+      from: (table) => ({
+        insert: () => ({
+          select: () => ({
+            single: async () => ({ data: null, error: null }),
+          }),
+        }),
+        select: (columns: string, options?: { count?: 'exact' | 'planned' | 'estimated'; head?: boolean }) => ({
+          eq: (col1: string, val1: string) => ({
+            maybeSingle: async () => ({ data: null, error: null }),
+            eq: async (col2: string, val2: string) => {
+              countQueries.push({
+                table,
+                columns,
+                options,
+                filters: [
+                  [col1, val1],
+                  [col2, val2],
+                ],
+              });
+              return { data: null, count: 2, error: null };
+            },
+          }),
+        }),
+      }),
+    };
+
+    const supaStore = createSupabaseStore(supaClient);
+    expect(await supaStore.countWishesForDevice(treeA.tree.id, '')).toBe(0);
+    expect(countQueries).toHaveLength(0);
+
+    expect(await supaStore.countWishesForDevice(treeA.tree.id, deviceHash1)).toBe(2);
+    expect(countQueries).toEqual([
+      {
+        table: 'wishes',
+        columns: 'id',
+        options: { count: 'exact', head: true },
+        filters: [
+          ['tree_id', treeA.tree.id],
+          ['device_hash', deviceHash1],
+        ],
+      },
+    ]);
+  });
 });
