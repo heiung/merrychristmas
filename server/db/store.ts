@@ -119,6 +119,8 @@ export interface ApiStore {
     wishId: string,
     readAtIso: string,
   ): Promise<StoredWishFull | null>;
+
+  countWishesForDevice(treeId: string, deviceHash: string): Promise<number>;
 }
 
 export function normalizeIsoDate(value: Date | string): string {

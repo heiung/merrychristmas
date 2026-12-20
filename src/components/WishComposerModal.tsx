@@ -13,12 +13,15 @@ import { createWish, TreeApiError } from '../lib/treesApi';
 import { ANONYMOUS_SENDER_LABEL } from '../types/scene';
 import { LetterStationeryCard } from './LetterStationeryCard';
 
+export type WishConflictCode = 'tree_full' | 'device_limit';
+
 export interface WishComposerModalProps {
   isOpen: boolean;
   treeSlug: string;
   ownerName: string;
   onClose: () => void;
   onWishCreated: (result: CreateWishResponse) => void;
+  onWishConflict?: (code: WishConflictCode) => void;
 }
 
 export function WishComposerModal({
@@ -27,6 +30,7 @@ export function WishComposerModal({
   ownerName,
   onClose,
   onWishCreated,
+  onWishConflict,
 }: WishComposerModalProps) {
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateId | null>(null);
   const [guestName, setGuestName] = useState('');
@@ -40,6 +44,7 @@ export function WishComposerModal({
   useEffect(() => {
     if (isOpen) {
       setPreviewDateIso(new Date().toISOString());
+      setError(null);
     }
   }, [isOpen]);
 
@@ -123,6 +128,9 @@ export function WishComposerModal({
       // Preserve ALL typed text on every error; never fall back to localStorage
       if (err instanceof TreeApiError) {
         setError(err.message);
+        if (err.code === 'tree_full' || err.code === 'device_limit') {
+          onWishConflict?.(err.code);
+        }
       } else {
         setError('Không thể gửi lời chúc lúc này. Vui lòng thử lại sau.');
       }

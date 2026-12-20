@@ -7,6 +7,7 @@ import {
 } from '../../shared/treeValidation';
 import type { ServerClock } from '../clock';
 import type { ApiStore } from '../db/store';
+import { resolveOrMintDeviceIdentity } from '../deviceCookies';
 import {
   DEFAULT_MAX_BODY_BYTES,
   jsonResponse,
@@ -93,14 +94,15 @@ export async function handleCreateWish(
   }
 
   const payload = validation.data;
+  const device = resolveOrMintDeviceIdentity(req, ctx.env);
   const insertResult = await store.insertWish({
     treeSlug: slug,
     guestName: payload.guestName,
     body: payload.body,
     template: payload.template,
-    deviceHash: '',
+    deviceHash: device.deviceHash,
     maxCapacity: TREE_LIMITS.capacity,
-    maxPerDevice: null,
+    maxPerDevice: TREE_LIMITS.wishesPerDevice,
     createdAt: ctx.clock.nowIso(),
   });
 
@@ -112,23 +114,37 @@ export async function handleCreateWish(
       });
     }
     if (insertResult.code === 'tree_full') {
-      return jsonResponse(409, {
-        error: 'Cây vừa đầy mất rồi. Chữ của bạn vẫn còn ở đây để sao chép lại nhé.',
-        code: 'tree_full',
-      });
+      return jsonResponse(
+        409,
+        {
+          error: 'Cây vừa đầy mất rồi. Chữ của bạn vẫn còn ở đây để sao chép lại nhé.',
+          code: 'tree_full',
+        },
+        {
+          headers: { Vary: 'Cookie' },
+          cookies: [device.setCookieHeader],
+        },
+      );
     }
     if (insertResult.code === 'device_limit') {
-      return jsonResponse(409, {
-        error: 'Bạn đã gửi 2 lời chúc cho cây này rồi.',
-        code: 'device_limit',
-      });
+      return jsonResponse(
+        409,
+        {
+          error: 'Bạn đã gửi 2 lời chúc cho cây này rồi.',
+          code: 'device_limit',
+        },
+        {
+          headers: { Vary: 'Cookie' },
+          cookies: [device.setCookieHeader],
+        },
+      );
     }
     return jsonResponse(500, {
       error: 'Không thể gửi lời chúc lúc này. Vui lòng thử lại sau.',
     });
   }
 
-  // Strictly public envelope metadata — NEVER return wish body or device hash
+  // Strictly public envelope metadata — NEVER return wish body, raw device token, or device hash
   const wish: TreeWishEnvelope = {
     id: insertResult.wish.id,
     slot: insertResult.wish.slot,
@@ -137,6 +153,12 @@ export async function handleCreateWish(
     createdAt: insertResult.wish.createdAt,
   };
 
-  const body: CreateWishResponse = { wish };
-  return jsonResponse(201, body);
+  const body: CreateWishResponse = {
+    wish,
+    guestWishesUsed: insertResult.deviceWishCount,
+  };
+  return jsonResponse(201, body, {
+    headers: { Vary: 'Cookie' },
+    cookies: [device.setCookieHeader],
+  });
 }

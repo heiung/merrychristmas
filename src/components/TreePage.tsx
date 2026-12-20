@@ -159,6 +159,7 @@ export function TreePage({
   const loadStateRef = useRef<TreeLoadState>(loadState);
   loadStateRef.current = loadState;
   const isMountedRef = useRef(true);
+  const needsRefreshOnComposerCloseRef = useRef(false);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -173,6 +174,7 @@ export function TreePage({
     readWishAbortRef.current = null;
     isOpeningWishRef.current = false;
     setReadingWish(null);
+    needsRefreshOnComposerCloseRef.current = false;
     setComposerOpen(false);
     setSendState('idle');
     if (hadActiveRead) {
@@ -453,14 +455,28 @@ export function TreePage({
 
   const handleWriteWishClick = (data: GetTreeResponse) => {
     soundEngine.playSoftTap();
+    needsRefreshOnComposerCloseRef.current = false;
     setSendState('idle');
     setComposerOpen(true);
     onStartWriteWish?.(data);
   };
 
+  const handleWishConflict = useCallback(() => {
+    needsRefreshOnComposerCloseRef.current = true;
+  }, []);
+
+  const handleCloseComposer = useCallback(() => {
+    setComposerOpen(false);
+    if (needsRefreshOnComposerCloseRef.current) {
+      needsRefreshOnComposerCloseRef.current = false;
+      void loadTree({ silent: true });
+    }
+  }, [loadTree]);
+
   const handleWishCreated = useCallback(
     (result: CreateWishResponse) => {
       const current = loadStateRef.current;
+      needsRefreshOnComposerCloseRef.current = false;
       setComposerOpen(false);
 
       if (current.status !== 'ready') {
@@ -763,8 +779,9 @@ export function TreePage({
         isOpen={composerOpen}
         treeSlug={data.tree.slug}
         ownerName={data.tree.ownerName}
-        onClose={() => setComposerOpen(false)}
+        onClose={handleCloseComposer}
         onWishCreated={handleWishCreated}
+        onWishConflict={handleWishConflict}
       />
     </>
   );

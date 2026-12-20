@@ -23,10 +23,14 @@ interface PostgrestErrorLike {
 interface PostgrestResultLike<T> {
   data: T | null;
   error: PostgrestErrorLike | null;
+  count?: number | null;
 }
 
 export interface SupabaseEqChain {
-  eq?(column: string, value: string): SupabaseEqChain;
+  eq?(
+    column: string,
+    value: string,
+  ): SupabaseEqChain | PromiseLike<PostgrestResultLike<unknown>>;
   is?(column: string, value: null): SupabaseEqChain;
   select?(columns: string): {
     maybeSingle(): PromiseLike<PostgrestResultLike<unknown>>;
@@ -52,7 +56,10 @@ export interface SupabaseLikeClient {
     update?(values: Record<string, unknown>): {
       eq(column: string, value: string): SupabaseEqChain;
     };
-    select(columns: string): {
+    select(
+      columns: string,
+      options?: { count?: 'exact' | 'planned' | 'estimated'; head?: boolean },
+    ): {
       eq(column: string, value: string): SupabaseEqChain;
       in?(column: string, values: string[]): PromiseLike<PostgrestResultLike<unknown>>;
     };
@@ -396,7 +403,7 @@ export function createSupabaseStore(client: SupabaseLikeClient): ApiStore {
         throw new Error('Supabase client is missing chained .eq() support');
       }
       const updateStep2 = updateStep1.eq('id', wishId);
-      if (!updateStep2.is) {
+      if (!('is' in updateStep2) || !updateStep2.is) {
         throw new Error('Supabase client is missing .is() support');
       }
       const updateStep3 = updateStep2.is('read_at', null);
@@ -423,9 +430,11 @@ export function createSupabaseStore(client: SupabaseLikeClient): ApiStore {
       if (!selectStep1.eq) {
         throw new Error('Supabase client is missing chained .eq() support');
       }
-      const { data: existingData, error: selectError } = await selectStep1
-        .eq('id', wishId)
-        .maybeSingle();
+      const selectStep2 = selectStep1.eq('id', wishId);
+      if (!('maybeSingle' in selectStep2) || typeof selectStep2.maybeSingle !== 'function') {
+        throw new Error('Supabase client is missing .maybeSingle() after chained .eq() support');
+      }
+      const { data: existingData, error: selectError } = await selectStep2.maybeSingle();
 
       if (selectError) {
         if (selectError.code === '22P02') {
@@ -443,6 +452,32 @@ export function createSupabaseStore(client: SupabaseLikeClient): ApiStore {
         ...row,
         read_at: row.read_at ?? readAtIso,
       });
+    },
+
+    async countWishesForDevice(treeId: string, deviceHash: string): Promise<number> {
+      if (!deviceHash) {
+        return 0;
+      }
+
+      const query = client
+        .from('wishes')
+        .select('id', { count: 'exact', head: true })
+        .eq('tree_id', treeId);
+      if (!query.eq) {
+        throw new Error('Supabase client is missing chained .eq() support');
+      }
+
+      const countQuery = query.eq('device_hash', deviceHash);
+      if (!('then' in countQuery) || typeof countQuery.then !== 'function') {
+        throw new Error('Supabase client is missing awaitable chained .eq() support');
+      }
+
+      const { count, error } = await countQuery;
+      if (error) {
+        throw new Error(error.message || 'Failed to count wishes for device');
+      }
+
+      return typeof count === 'number' && Number.isFinite(count) ? count : 0;
     },
   };
 }
