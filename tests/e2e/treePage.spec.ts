@@ -114,6 +114,8 @@ test.describe('Tree page /cay/:slug — Owner & Guest views (Ticket 06)', () => 
           unlockDate: '2027-01-01',
           timeZone: 'Asia/Ho_Chi_Minh',
         },
+        // Dedicated IP so retries never hit the shared create-tree rate limit
+        headers: { 'X-Forwarded-For': '198.51.100.231' },
       });
       expect(createRes.status()).toBe(201);
       const created = (await createRes.json()) as CreateTreeResponse;
@@ -163,11 +165,13 @@ test.describe('Tree page /cay/:slug — Owner & Guest views (Ticket 06)', () => 
       // Waiting phrase for 2027-01-01 uses dd/mm format
       await expect(page.getByText('Chờ tới ngày 01/01 nhé!')).toBeVisible();
 
-      // Confirm the countdown ticks down live using monotonic elapsed time
-      await page.waitForTimeout(1_300);
+      // Confirm the countdown ticks down live using monotonic elapsed time.
+      // Poll instead of a fixed sleep: software-WebGL CI runners can delay 1s timers.
+      await expect
+        .poll(async () => (await countdownPill.textContent()) ?? '', { timeout: 10_000 })
+        .not.toBe(firstText);
       const secondText = (await countdownPill.textContent()) ?? '';
       expect(secondText).toMatch(/^⏳ Mở sau 11 ngày 11:5[89]:\d{2}$/);
-      expect(secondText).not.toBe(firstText);
 
       expect(pageErrors).toEqual([]);
     } finally {
