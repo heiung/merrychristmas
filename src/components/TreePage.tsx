@@ -28,7 +28,7 @@ import {
   TreeApiError,
 } from '../lib/treesApi';
 import { getEnvelopeSenderDisplay } from '../three/letters/envelopeSlots';
-import type { EnvelopePlacement, TreeEnvelopeItem } from '../types/scene';
+import type { TreeEnvelopeItem } from '../types/scene';
 import { WishComposerModal } from './WishComposerModal';
 import { WishReaderModal } from './WishReaderModal';
 
@@ -40,8 +40,8 @@ export interface TreePageProps {
   onEnvelopesChange?: (envelopes: TreeEnvelopeItem[]) => void;
   /** Notifies App when an overlay modal (wish composer / reader in Tickets 07 & 09) opens. */
   onModalVisibilityChange?: (isModalOpen: boolean) => void;
-  /** Registers TreePage's 3D/keyboard envelope tap handler with App / <ChristmasScene>. */
-  onRegisterEnvelopeSelect?: (handler: ((placement: EnvelopePlacement) => void) | null) => void;
+  /** Registers TreePage's 3D/2D/keyboard envelope tap handler with App. */
+  onRegisterEnvelopeSelect?: (handler: ((envelope: TreeEnvelopeItem) => void) | null) => void;
   /** Triggers 3D envelope flight onto the server-assigned slot and invokes onLanded when finished. */
   onFlyEnvelope?: (envelope: TreeEnvelopeItem, onLanded: () => void) => void;
   /** Triggers 3D envelope open animation for Owner after Unlock time and invokes onOpened when finished. */
@@ -51,7 +51,7 @@ export interface TreePageProps {
   /** Optional hook when Guest opens the wish composer. */
   onStartWriteWish?: (treeState: GetTreeResponse) => void;
   /** Optional observer hook when Owner activates an unlocked envelope. */
-  onOpenUnlockedEnvelope?: (placement: EnvelopePlacement, treeState: GetTreeResponse) => void;
+  onOpenUnlockedEnvelope?: (envelope: TreeEnvelopeItem, treeState: GetTreeResponse) => void;
   /** Optional external reload counter (increment after mutations such as Ticket 11). */
   reloadVersion?: number;
 }
@@ -300,9 +300,9 @@ export function TreePage({
     onCloseEnvelope?.();
   }, [onCloseEnvelope]);
 
-  // Register envelope tap handler for 3D clicks & keyboard navigation
+  // Register envelope tap handler for 3D clicks, 2D fallback list, & keyboard navigation
   const handleEnvelopeSelect = useCallback(
-    (placement: EnvelopePlacement) => {
+    (envelope: TreeEnvelopeItem) => {
       const current = loadStateRef.current;
       if (current.status !== 'ready') return;
 
@@ -324,7 +324,7 @@ export function TreePage({
       }
 
       isOpeningWishRef.current = true;
-      onOpenUnlockedEnvelope?.(placement, data);
+      onOpenUnlockedEnvelope?.(envelope, data);
 
       readWishAbortRef.current?.abort();
       const controller = new AbortController();
@@ -332,7 +332,7 @@ export function TreePage({
 
       const animPromise = new Promise<void>((resolve) => {
         if (onOpenEnvelope) {
-          const started = onOpenEnvelope(placement.envelope, resolve);
+          const started = onOpenEnvelope(envelope, resolve);
           if (started === false) {
             resolve();
           }
@@ -342,7 +342,7 @@ export function TreePage({
         }
       });
 
-      const fetchPromise = fetchWishContent(data.tree.slug, placement.envelope.id, {
+      const fetchPromise = fetchWishContent(data.tree.slug, envelope.id, {
         signal: controller.signal,
       });
 

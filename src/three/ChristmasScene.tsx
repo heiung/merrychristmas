@@ -67,6 +67,8 @@ export default function ChristmasScene({
   );
   const [internalFocusedId, setInternalFocusedId] = useState<string | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
+  const onContextLostRef = useRef(onContextLost);
+  onContextLostRef.current = onContextLost;
 
   const treeData = useMemo(() => generateTreeStructure(quality), [quality]);
 
@@ -141,12 +143,12 @@ export default function ChristmasScene({
       canvas.setAttribute('role', 'img');
       canvas.setAttribute(
         'aria-label',
-        'Cây thông Giáng sinh 3D tương tác với đèn dây ấm, quả châu, tuyết rơi và các phong bì treo trên cành. Kéo để xoay, cuộn để thu phóng, hoặc dùng phím Tab để chọn từng phong bì bằng bàn phím.',
+        'Cây thông Giáng sinh 3D tương tác với đèn dây ấm, quả châu, tuyết rơi và các phong bì lời chúc treo trên cành. Kéo để xoay, cuộn để thu phóng, hoặc dùng phím Tab để chọn từng phong bì bằng bàn phím.',
       );
 
       const handleLost = (event: Event) => {
         event.preventDefault();
-        onContextLost();
+        onContextLostRef.current();
       };
       canvas.addEventListener('webglcontextlost', handleLost, false);
 
@@ -154,7 +156,7 @@ export default function ChristmasScene({
         canvas.removeEventListener('webglcontextlost', handleLost, false);
       };
     },
-    [quality.enableShadows, onContextLost],
+    [quality.enableShadows],
   );
 
   const bokehCount = quality.tier === 'high' ? 28 : quality.tier === 'medium' ? 18 : 10;

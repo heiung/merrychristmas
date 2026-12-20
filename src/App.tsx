@@ -28,6 +28,7 @@ import { CreateTreeFlow } from './components/CreateTreeFlow';
 import { HudOverlay, WolloNavbar, type ActiveTab } from './components/HudOverlay';
 import { MinimalHeader } from './components/MinimalHeader';
 import { MyTreesList } from './components/MyTreesList';
+import { NoWebGLFallback } from './components/NoWebGLFallback';
 import { TabPanels } from './components/TabPanels';
 import { TreePage } from './components/TreePage';
 
@@ -40,9 +41,6 @@ const LetterReaderModal = lazy(() =>
 );
 const ShareLinkModal = lazy(() =>
   import('./components/ShareLinkModal').then((m) => ({ default: m.ShareLinkModal })),
-);
-const NoWebGLFallback = lazy(() =>
-  import('./components/NoWebGLFallback').then((m) => ({ default: m.NoWebGLFallback })),
 );
 
 const EMPTY_ENVELOPES: TreeEnvelopeItem[] = [];
@@ -176,7 +174,7 @@ export function App() {
   const [createFlowModalOpen, setCreateFlowModalOpen] = useState(false);
   const [treeEnvelopes, setTreeEnvelopes] = useState<TreeEnvelopeItem[]>(EMPTY_ENVELOPES);
   const [treeModalOpen, setTreeModalOpen] = useState(false);
-  const treeSelectPlacementRef = useRef<((placement: EnvelopePlacement) => void) | null>(null);
+  const treeSelectEnvelopeRef = useRef<((envelope: TreeEnvelopeItem) => void) | null>(null);
 
   const [webglStatus, setWebglStatus] = useState<
     'checking' | 'ready' | 'unsupported' | 'context-lost'
@@ -438,8 +436,8 @@ export function App() {
   }, [envelopeFlow.closeEnvelope]);
 
   const handleRegisterTreeEnvelopeSelect = useCallback(
-    (handler: ((placement: EnvelopePlacement) => void) | null) => {
-      treeSelectPlacementRef.current = handler;
+    (handler: ((envelope: TreeEnvelopeItem) => void) | null) => {
+      treeSelectEnvelopeRef.current = handler;
     },
     [],
   );
@@ -457,7 +455,7 @@ export function App() {
     (placement: EnvelopePlacement) => {
       if (route.kind === 'tree') {
         if (envelopeFlow.isAnimating) return;
-        treeSelectPlacementRef.current?.(placement);
+        treeSelectEnvelopeRef.current?.(placement.envelope);
         return;
       }
       if (!isLegacyRoute || envelopeFlow.isAnimating) return;
@@ -467,6 +465,25 @@ export function App() {
       envelopeFlow.openEnvelope(placement.envelope);
     },
     [route.kind, isLegacyRoute, envelopeFlow.isAnimating, envelopeFlow.openEnvelope],
+  );
+
+  const handleSelectFallbackEnvelope = useCallback(
+    (envelope: TreeEnvelopeItem) => {
+      if (route.kind === 'tree') {
+        treeSelectEnvelopeRef.current?.(envelope);
+        return;
+      }
+      if (!isLegacyRoute) return;
+      const target = lettersBySlugRef.current.get(envelope.id);
+      if (target) {
+        soundEngine.playSoftTap();
+        setActiveTab('tree');
+        setComposerOpen(false);
+        setShareLetter(null);
+        setReaderLetter(target);
+      }
+    },
+    [route.kind, isLegacyRoute],
   );
 
   const handleSelectLetterDirect = useCallback(
@@ -557,6 +574,7 @@ export function App() {
 
   const handleContextLost = useCallback(() => {
     setWebglStatus('context-lost');
+    envelopeFlow.reset();
     if (pendingTreeFlyCallbackRef.current) {
       const { onLanded } = pendingTreeFlyCallbackRef.current;
       pendingTreeFlyCallbackRef.current = null;
@@ -567,7 +585,7 @@ export function App() {
       pendingTreeOpenCallbackRef.current = null;
       onOpened();
     }
-  }, []);
+  }, [envelopeFlow.reset]);
 
   const handleUserInteract = useCallback(() => {
     envelopeFlow.handleUserInteract(isSceneModalOpen);
@@ -577,6 +595,8 @@ export function App() {
     isLegacyRoute && envelopeFlow.hoveredEnvelope
       ? lettersBySlug.get(envelopeFlow.hoveredEnvelope.id) ?? null
       : null;
+
+  const is3DStageActive = webglStatus === 'checking' || webglStatus === 'ready';
 
   return (
     <div className="relative h-dvh w-full overflow-hidden bg-[#050914] text-[#241718]">
@@ -597,15 +617,16 @@ export function App() {
           autoRotateEnabled={autoRotateEnabled}
           audioEnabled={audioEnabled}
           reducedMotion={reducedMotion}
+          showAutoRotate={is3DStageActive}
           onToggleAutoRotate={handleToggleAutoRotate}
           onToggleAudio={() => void handleToggleAudio()}
         />
       )}
 
       <main id="main-content" className="relative h-full w-full">
-        {webglStatus === 'checking' || webglStatus === 'ready' ? (
-          <div className="absolute inset-0">
-            {mountScene && webglStatus === 'ready' && quality ? (
+        <div className="absolute inset-0">
+          {is3DStageActive ? (
+            mountScene && webglStatus === 'ready' && quality ? (
               <SceneErrorBoundary onError={handleContextLost}>
                 <Suspense fallback={<SceneLoadingBackdrop />}>
                   <ChristmasScene
@@ -632,22 +653,16 @@ export function App() {
               </SceneErrorBoundary>
             ) : (
               <SceneLoadingBackdrop />
-            )}
-          </div>
-        ) : isLegacyRoute ? (
-          <div className="absolute inset-0 bg-[#FFFDF9]">
-            <Suspense fallback={<SceneLoadingBackdrop />}>
-              <NoWebGLFallback
-                letters={allLetters}
-                onSelectLetter={handleSelectLetterDirect}
-                onOpenComposer={() => handleOpenComposer()}
-                reason={webglStatus === 'context-lost' ? 'context-lost' : 'unsupported'}
-              />
-            </Suspense>
-          </div>
-        ) : (
-          <div className="winter-backdrop absolute inset-0" aria-hidden="true" />
-        )}
+            )
+          ) : (
+            <NoWebGLFallback
+              mode={route.kind === 'home' ? 'home' : 'tree'}
+              envelopes={sceneEnvelopes}
+              onSelectEnvelope={handleSelectFallbackEnvelope}
+              reason={webglStatus === 'context-lost' ? 'context-lost' : 'unsupported'}
+            />
+          )}
+        </div>
 
         {route.kind === 'home' && (
           <CreateTreeFlow
