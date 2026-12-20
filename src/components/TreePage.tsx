@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Copy, Feather, RotateCw, TreePine } from 'lucide-react';
+import { ChevronDown, ChevronUp, Copy, Feather, RotateCw, TreePine } from 'lucide-react';
 import { formatUnlockDateVi } from '../../shared/treeDates';
 import {
   createCountdownAnchor,
@@ -159,6 +159,7 @@ export function TreePage({
   const [composerOpen, setComposerOpen] = useState(false);
   const [sendState, setSendState] = useState<GuestSendState>('idle');
   const [readingWish, setReadingWish] = useState<TreeWishContent | null>(null);
+  const [cardCollapsed, setCardCollapsed] = useState(false);
 
   const toastTimerRef = useRef<number | null>(null);
   const activeAbortRef = useRef<AbortController | null>(null);
@@ -187,6 +188,7 @@ export function TreePage({
     needsRefreshOnComposerCloseRef.current = false;
     setComposerOpen(false);
     setSendState('idle');
+    setCardCollapsed(false);
     if (hadActiveRead) {
       onCloseEnvelope?.();
     }
@@ -526,6 +528,7 @@ export function TreePage({
       // "Viết thêm" never shows on a Tree that is actually full (spec §2.4).
       const refreshAfterLanding = () => {
         if (!isMountedRef.current) return;
+        setCardCollapsed(false);
         setSendState('landed');
         void loadTree({ silent: true });
       };
@@ -552,13 +555,15 @@ export function TreePage({
 
   if (loadState.status === 'loading') {
     return (
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]">
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
         <section
           role="status"
           aria-live="polite"
-          className="card-glass pointer-events-auto w-full max-w-[490px] px-6 py-5 text-center"
+          className="card-stage-glass pointer-events-auto w-full max-w-[440px] px-5 py-3.5 text-center"
         >
-          <p className="text-[1.05rem] font-bold text-[#3D2B2D]">Đang tải cây thông…</p>
+          <p className="text-[1rem] font-bold text-[#1E1214] [text-shadow:0_1px_8px_rgba(255,255,255,0.65)]">
+            Đang tải cây thông…
+          </p>
         </section>
       </div>
     );
@@ -669,39 +674,81 @@ export function TreePage({
           </span>
         </div>
 
-        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]">
-          <section
-            aria-label="Cây của bạn"
-            className="card-glass pointer-events-auto w-full max-w-[490px] px-6 py-5 text-center"
-          >
-            <p className="eyebrow-pill">Cây của bạn</p>
-            <h1 className="mt-2 font-display text-[1.5rem] font-bold leading-snug text-[#C41E2E] sm:text-[1.65rem]">
-              {wishCount === 0
-                ? 'Chưa có lời chúc nào'
-                : `${wishCount} lời chúc đang treo trên cây`}
-            </h1>
-            <p
-              className={`mt-1.5 text-[1.05rem] font-bold leading-[1.5] ${
-                data.unlocked && unreadCount > 0 ? 'text-[#B91929]' : 'text-[#3D2B2D]'
-              }`}
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
+          {cardCollapsed ? (
+            <div className="stage-panel-enter pointer-events-auto flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleCopyInviteLink(data.tree.slug)}
+                className="btn-stage-glass inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full px-5 text-[0.98rem] font-extrabold cursor-pointer"
+              >
+                <Copy className="h-4 w-4" aria-hidden="true" />
+                <span>Sao chép Link mời</span>
+              </button>
+              <button
+                type="button"
+                aria-expanded={false}
+                aria-label="Mở rộng bảng cây của bạn"
+                title="Hiện bảng cây của bạn"
+                onClick={() => {
+                  soundEngine.playSoftTap();
+                  setCardCollapsed(false);
+                }}
+                className="btn-stage-glass inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full cursor-pointer"
+              >
+                <ChevronUp className="h-5 w-5" strokeWidth={2.2} aria-hidden="true" />
+              </button>
+            </div>
+          ) : (
+            <section
+              aria-label="Cây của bạn"
+              className="stage-panel-enter card-stage-glass pointer-events-auto relative w-full max-w-[440px] px-5 py-4 text-center"
             >
-              {data.unlocked
-                ? wishCount === 0
-                  ? 'Chia sẻ Link mời để bạn bè treo lời chúc lên cây nhé!'
-                  : unreadCount > 0
-                    ? `✨ ${unreadCount} thư chưa đọc đang nhấp nháy. Chạm vào phong bì để đọc.`
-                    : 'Bạn đã đọc hết rồi 💛'
-                : waitingPhrase}
-            </p>
-            <button
-              type="button"
-              onClick={() => void handleCopyInviteLink(data.tree.slug)}
-              className="btn-outline mt-4 inline-flex min-h-[48px] items-center justify-center gap-2 px-6 text-[1rem] font-extrabold cursor-pointer"
-            >
-              <Copy className="h-4 w-4" aria-hidden="true" />
-              <span>Sao chép Link mời</span>
-            </button>
-          </section>
+              <button
+                type="button"
+                aria-expanded={true}
+                aria-label="Thu gọn bảng cây của bạn"
+                title="Thu gọn để ngắm cây"
+                onClick={() => {
+                  soundEngine.playSoftTap();
+                  setCardCollapsed(true);
+                }}
+                className="btn-stage-glass absolute right-2 top-2 inline-flex h-11 w-11 items-center justify-center rounded-full cursor-pointer"
+              >
+                <ChevronDown className="h-5 w-5" strokeWidth={2.2} aria-hidden="true" />
+              </button>
+
+              <div className="px-10">
+                <p className="eyebrow-pill">Cây của bạn</p>
+              </div>
+              <h1 className="mt-2 font-display text-[1.35rem] font-bold leading-snug text-[#B81626] [text-shadow:0_1px_10px_rgba(255,255,255,0.72)] sm:text-[1.5rem]">
+                {wishCount === 0
+                  ? 'Chưa có lời chúc nào'
+                  : `${wishCount} lời chúc đang treo trên cây`}
+              </h1>
+              <p
+                className={`mt-1.5 text-[0.96rem] font-bold leading-[1.48] [text-shadow:0_1px_8px_rgba(255,255,255,0.65)] sm:text-[1rem] ${
+                  data.unlocked && unreadCount > 0 ? 'text-[#B01626]' : 'text-[#1E1214]'
+                }`}
+              >
+                {data.unlocked
+                  ? wishCount === 0
+                    ? 'Chia sẻ Link mời để bạn bè treo lời chúc lên cây nhé!'
+                    : unreadCount > 0
+                      ? `✨ ${unreadCount} thư chưa đọc đang nhấp nháy. Chạm vào phong bì để đọc.`
+                      : 'Bạn đã đọc hết rồi 💛'
+                  : waitingPhrase}
+              </p>
+              <button
+                type="button"
+                onClick={() => void handleCopyInviteLink(data.tree.slug)}
+                className="btn-outline mt-3 inline-flex min-h-[46px] items-center justify-center gap-2 px-6 text-[0.98rem] font-extrabold cursor-pointer"
+              >
+                <Copy className="h-4 w-4" aria-hidden="true" />
+                <span>Sao chép Link mời</span>
+              </button>
+            </section>
+          )}
         </div>
 
         <WishReaderModal
@@ -724,74 +771,166 @@ export function TreePage({
       {hoverChip}
 
       {sendState === 'landed' ? (
-        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]">
-          <section
-            aria-label={`Đã treo lời chúc lên cây của ${data.tree.ownerName}`}
-            className="card-glass pointer-events-auto w-full max-w-[490px] px-6 py-5 text-center"
-          >
-            <h1 className="font-display text-[1.5rem] font-bold leading-snug text-[#C41E2E] break-words">
-              {`Đã treo lời chúc lên cây của ${data.tree.ownerName} 🎉`}
-            </h1>
-            <p className="mt-1.5 text-[1.05rem] font-semibold text-[#3D2B2D]">
-              {`${data.tree.ownerName} sẽ mở vào ngày ${formatUnlockDateVi(data.tree.unlockDate)}.`}
-            </p>
-            <div className="mt-4 flex flex-wrap justify-center gap-2.5">
-              {canWriteMore && (
-                <button
-                  type="button"
-                  onClick={() => handleWriteWishClick(data)}
-                  className="btn-outline inline-flex min-h-[48px] items-center justify-center px-5 text-[1rem] font-bold cursor-pointer"
-                >
-                  Viết thêm
-                </button>
-              )}
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
+          {cardCollapsed ? (
+            <div className="stage-panel-enter pointer-events-auto flex items-center gap-2">
               <button
                 type="button"
                 onClick={onGoHome}
-                className="btn-crimson inline-flex min-h-[48px] items-center justify-center rounded-xl px-6 text-[1.05rem] font-extrabold cursor-pointer"
+                className="btn-crimson inline-flex min-h-[48px] items-center justify-center rounded-full px-6 text-[1rem] font-extrabold cursor-pointer"
               >
                 Tạo cây của bạn
               </button>
-            </div>
-          </section>
-        </div>
-      ) : sendState === 'idle' ? (
-        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]">
-          <section
-            aria-label={`Cây thông của ${data.tree.ownerName}`}
-            className="card-glass pointer-events-auto w-full max-w-[490px] px-6 py-5 text-center"
-          >
-            <h1 className="eyebrow-pill max-w-full break-words">
-              {`Cây thông của ${data.tree.ownerName}`}
-            </h1>
-            {data.tree.greeting && (
-              <p className="mt-3 font-serif text-[1.25rem] font-semibold italic leading-[1.5] text-[#8F1523] break-words sm:text-[1.35rem]">
-                {`“${data.tree.greeting}”`}
-              </p>
-            )}
-            <p
-              className={`mt-2.5 text-[1rem] font-bold ${
-                isFull ? 'text-[#C41E2E]' : 'text-[#4A383A]'
-              }`}
-            >
-              {isFull ? 'Cây đã đầy' : `${knownWishCount} lời chúc · còn ${remainingSlots} chỗ`}
-            </p>
-            {!isFull && (
               <button
                 type="button"
-                disabled={!canWriteMore}
-                onClick={() => handleWriteWishClick(data)}
-                className="btn-crimson mt-4 inline-flex min-h-[54px] w-full items-center justify-center gap-2.5 rounded-full px-7 text-[1.08rem] font-extrabold cursor-pointer disabled:cursor-not-allowed disabled:opacity-55 sm:w-auto"
+                aria-expanded={false}
+                aria-label="Mở rộng thông báo"
+                title="Hiện thông báo"
+                onClick={() => {
+                  soundEngine.playSoftTap();
+                  setCardCollapsed(false);
+                }}
+                className="btn-stage-glass inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full cursor-pointer"
               >
-                <Feather className="h-5 w-5" aria-hidden="true" />
-                <span>
-                  {canWriteMore
-                    ? `Viết thư cho ${data.tree.ownerName}`
-                    : 'Bạn đã gửi đủ 2 lời chúc'}
-                </span>
+                <ChevronUp className="h-5 w-5" strokeWidth={2.2} aria-hidden="true" />
               </button>
-            )}
-          </section>
+            </div>
+          ) : (
+            <section
+              aria-label={`Đã treo lời chúc lên cây của ${data.tree.ownerName}`}
+              className="stage-panel-enter card-stage-glass pointer-events-auto relative w-full max-w-[440px] px-5 py-4 text-center"
+            >
+              <button
+                type="button"
+                aria-expanded={true}
+                aria-label="Thu gọn thông báo"
+                title="Thu gọn để ngắm cây"
+                onClick={() => {
+                  soundEngine.playSoftTap();
+                  setCardCollapsed(true);
+                }}
+                className="btn-stage-glass absolute right-2 top-2 inline-flex h-11 w-11 items-center justify-center rounded-full cursor-pointer"
+              >
+                <ChevronDown className="h-5 w-5" strokeWidth={2.2} aria-hidden="true" />
+              </button>
+
+              <h1 className="px-10 font-display text-[1.35rem] font-bold leading-snug text-[#B81626] [text-shadow:0_1px_10px_rgba(255,255,255,0.72)] break-words sm:text-[1.45rem]">
+                {`Đã treo lời chúc lên cây của ${data.tree.ownerName} 🎉`}
+              </h1>
+              <p className="mt-1.5 text-[0.96rem] font-bold text-[#1E1214] [text-shadow:0_1px_8px_rgba(255,255,255,0.65)] sm:text-[1rem]">
+                {`${data.tree.ownerName} sẽ mở vào ngày ${formatUnlockDateVi(data.tree.unlockDate)}.`}
+              </p>
+              <div className="mt-3.5 flex flex-wrap justify-center gap-2.5">
+                {canWriteMore && (
+                  <button
+                    type="button"
+                    onClick={() => handleWriteWishClick(data)}
+                    className="btn-outline inline-flex min-h-[46px] items-center justify-center px-5 text-[0.98rem] font-bold cursor-pointer"
+                  >
+                    Viết thêm
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onGoHome}
+                  className="btn-crimson inline-flex min-h-[46px] items-center justify-center rounded-xl px-6 text-[1.02rem] font-extrabold cursor-pointer"
+                >
+                  Tạo cây của bạn
+                </button>
+              </div>
+            </section>
+          )}
+        </div>
+      ) : sendState === 'idle' ? (
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
+          {cardCollapsed ? (
+            <div className="stage-panel-enter pointer-events-auto flex items-center gap-2">
+              {!isFull ? (
+                <button
+                  type="button"
+                  disabled={!canWriteMore}
+                  onClick={() => handleWriteWishClick(data)}
+                  className="btn-crimson inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full px-6 text-[1rem] font-extrabold cursor-pointer disabled:cursor-not-allowed disabled:opacity-55"
+                >
+                  <Feather className="h-4 w-4" aria-hidden="true" />
+                  <span>
+                    {canWriteMore
+                      ? `Viết thư cho ${data.tree.ownerName}`
+                      : 'Bạn đã gửi đủ 2 lời chúc'}
+                  </span>
+                </button>
+              ) : (
+                <span className="pill-red inline-flex min-h-[48px] items-center px-5 py-2.5 text-[0.98rem] font-extrabold">
+                  Cây đã đầy
+                </span>
+              )}
+              <button
+                type="button"
+                aria-expanded={false}
+                aria-label="Mở rộng thông tin cây"
+                title="Hiện thông tin cây"
+                onClick={() => {
+                  soundEngine.playSoftTap();
+                  setCardCollapsed(false);
+                }}
+                className="btn-stage-glass inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full cursor-pointer"
+              >
+                <ChevronUp className="h-5 w-5" strokeWidth={2.2} aria-hidden="true" />
+              </button>
+            </div>
+          ) : (
+            <section
+              aria-label={`Cây thông của ${data.tree.ownerName}`}
+              className="stage-panel-enter card-stage-glass pointer-events-auto relative w-full max-w-[440px] px-5 py-4 text-center"
+            >
+              <button
+                type="button"
+                aria-expanded={true}
+                aria-label="Thu gọn thông tin cây"
+                title="Thu gọn để ngắm cây"
+                onClick={() => {
+                  soundEngine.playSoftTap();
+                  setCardCollapsed(true);
+                }}
+                className="btn-stage-glass absolute right-2 top-2 inline-flex h-11 w-11 items-center justify-center rounded-full cursor-pointer"
+              >
+                <ChevronDown className="h-5 w-5" strokeWidth={2.2} aria-hidden="true" />
+              </button>
+
+              <div className="px-10">
+                <h1 className="eyebrow-pill max-w-full break-words">
+                  {`Cây thông của ${data.tree.ownerName}`}
+                </h1>
+              </div>
+              {data.tree.greeting && (
+                <p className="mt-2.5 font-serif text-[1.12rem] font-semibold italic leading-[1.45] text-[#7D121F] [text-shadow:0_1px_8px_rgba(255,255,255,0.72)] break-words sm:text-[1.2rem]">
+                  {`“${data.tree.greeting}”`}
+                </p>
+              )}
+              <p
+                className={`mt-2 text-[0.96rem] font-bold [text-shadow:0_1px_8px_rgba(255,255,255,0.65)] ${
+                  isFull ? 'text-[#B81626]' : 'text-[#1E1214]'
+                }`}
+              >
+                {isFull ? 'Cây đã đầy' : `${knownWishCount} lời chúc · còn ${remainingSlots} chỗ`}
+              </p>
+              {!isFull && (
+                <button
+                  type="button"
+                  disabled={!canWriteMore}
+                  onClick={() => handleWriteWishClick(data)}
+                  className="btn-crimson mt-3 inline-flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-full px-7 text-[1.04rem] font-extrabold cursor-pointer disabled:cursor-not-allowed disabled:opacity-55 sm:w-auto"
+                >
+                  <Feather className="h-5 w-5" aria-hidden="true" />
+                  <span>
+                    {canWriteMore
+                      ? `Viết thư cho ${data.tree.ownerName}`
+                      : 'Bạn đã gửi đủ 2 lời chúc'}
+                  </span>
+                </button>
+              )}
+            </section>
+          )}
         </div>
       ) : null}
 

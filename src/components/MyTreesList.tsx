@@ -54,7 +54,7 @@ export function MyTreesList({ onSelectTree }: MyTreesListProps) {
   return (
     <section
       aria-labelledby="my-trees-heading"
-      className="card-glass pointer-events-auto w-full max-w-[500px] px-5 py-4 text-left"
+      className="stage-panel-enter card-stage-glass pointer-events-auto w-full max-w-[440px] px-4 py-3 text-left"
     >
       <h2
         id="my-trees-heading"
@@ -70,7 +70,7 @@ export function MyTreesList({ onSelectTree }: MyTreesListProps) {
             <a
               href={buildTreePath(tree.slug)}
               onClick={(event) => handleLinkClick(event, tree)}
-              className="group flex min-h-[56px] w-full items-center justify-between gap-3 rounded-2xl border border-[#EED9DC] bg-white px-4 py-2.5 text-left transition-colors hover:border-[#C41E2E] hover:bg-[#FFF2F3] active:scale-[0.99] motion-reduce:active:scale-100"
+              className="group flex min-h-[56px] w-full items-center justify-between gap-3 rounded-2xl border border-[#EED9DC]/90 bg-white/72 px-4 py-2.5 text-left transition-colors hover:border-[#C41E2E] hover:bg-white/92 active:scale-[0.99] motion-reduce:active:scale-100"
             >
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-display text-[1.0625rem] font-bold leading-snug text-[#A81624]">

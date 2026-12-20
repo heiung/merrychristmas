@@ -48,14 +48,14 @@ function computeHomeView(aspect: number): { camPos: THREE.Vector3; target: THREE
   const tanHalfV = Math.tan(fovRad * 0.5);
   const safeAspect = Math.max(aspect, 0.35);
 
-  const halfHeightNeeded = 5.1;
-  const halfWidthNeeded = 2.7;
+  const halfHeightNeeded = 5.55;
+  const halfWidthNeeded = 2.9;
   const distV = halfHeightNeeded / tanHalfV;
   const distH = halfWidthNeeded / (tanHalfV * safeAspect);
   const dist = Math.min(MAX_USER_DIST, Math.max(distV, distH));
 
-  const targetY = safeAspect < 0.78 ? 3.45 : 3.5;
-  const camY = 3.65;
+  const targetY = safeAspect < 0.78 ? 2.75 : 2.95;
+  const camY = safeAspect < 0.78 ? 3.1 : 3.25;
 
   _homeCamPos.set(0, camY, dist);
   _homeTarget.set(0, targetY, 0);
@@ -85,8 +85,8 @@ export function CameraRig({
   const hasInitializedRef = useRef(false);
   const hasUserMovedRef = useRef(false);
   const lastFocusRef = useRef<BranchAnchor | null>(null);
-  const savedCamPosRef = useRef(new THREE.Vector3(0, 3.65, 14.0));
-  const savedTargetRef = useRef(new THREE.Vector3(0, 3.5, 0));
+  const savedCamPosRef = useRef(new THREE.Vector3(0, 3.25, 15.25));
+  const savedTargetRef = useRef(new THREE.Vector3(0, 2.95, 0));
   const hasSavedOverviewRef = useRef(false);
 
   const isReturningRef = useRef(false);
@@ -98,8 +98,8 @@ export function CameraRig({
 
   // Pointer-aware zoom goal state (accumulates rapid wheel/pinch smoothly)
   const zoomGoalActiveRef = useRef(false);
-  const zoomGoalCamRef = useRef(new THREE.Vector3(0, 3.65, 14.0));
-  const zoomGoalTargetRef = useRef(new THREE.Vector3(0, 3.5, 0));
+  const zoomGoalCamRef = useRef(new THREE.Vector3(0, 3.25, 15.25));
+  const zoomGoalTargetRef = useRef(new THREE.Vector3(0, 2.95, 0));
   const pinchRef = useRef<{ dist: number; midX: number; midY: number } | null>(null);
 
   const isModalOpenRef = useRef(isModalOpen);

@@ -57,9 +57,8 @@ export function MinimalHeader({
   const liquidHandlers = useMemo(() => createHeaderButtonPointerHandlers<HTMLButtonElement>(), []);
 
   return (
-    <header className="pointer-events-none fixed inset-x-0 top-0 z-40 px-3 pt-[max(0.85rem,env(safe-area-inset-top,0px))] sm:px-6 lg:px-8">
-      <div className="mx-auto flex max-w-[1380px] items-center justify-end">
-        <div className="pointer-events-auto flex shrink-0 items-center gap-2">
+    <header className="pointer-events-none fixed inset-x-0 top-0 z-40 flex justify-end pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] pt-[max(0.75rem,env(safe-area-inset-top,0px))] sm:pr-[max(1rem,env(safe-area-inset-right,0px))] sm:pt-[max(0.9rem,env(safe-area-inset-top,0px))]">
+      <div className="pointer-events-auto flex shrink-0 items-center gap-2">
           {showAutoRotate && (
             <button
               type="button"
@@ -114,7 +113,6 @@ export function MinimalHeader({
               <VolumeX className="relative z-[2] h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
             )}
           </button>
-        </div>
       </div>
     </header>
   );

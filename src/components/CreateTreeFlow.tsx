@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Copy, Eye, Sparkles, TreePine } from 'lucide-react';
+import { ChevronDown, ChevronUp, Copy, Eye, Sparkles, TreePine } from 'lucide-react';
 import {
   formatUnlockDateVi,
   getBrowserTimeZone,
@@ -92,6 +92,7 @@ export function CreateTreeFlow({
 
   const [step, setStep] = useState<FlowStep>('welcome');
   const [peek, setPeek] = useState(false);
+  const [cardCollapsed, setCardCollapsed] = useState(false);
 
   const [ownerName, setOwnerName] = useState('');
   const [greeting, setGreeting] = useState('');
@@ -446,22 +447,66 @@ export function CreateTreeFlow({
     );
   }
 
+  if (cardCollapsed) {
+    return (
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
+        <div className="stage-panel-enter pointer-events-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleOpenForm}
+            className="btn-crimson inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full px-6 text-[1.02rem] font-extrabold cursor-pointer"
+          >
+            <TreePine className="h-5 w-5 text-[#FFE184]" aria-hidden="true" />
+            <span>Tạo cây thông của bạn</span>
+          </button>
+          <button
+            type="button"
+            aria-expanded={false}
+            aria-label="Mở rộng bảng chào mừng"
+            title="Hiện bảng chào mừng"
+            onClick={() => {
+              soundEngine.playSoftTap();
+              setCardCollapsed(false);
+            }}
+            className="btn-stage-glass inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full cursor-pointer"
+          >
+            <ChevronUp className="h-5 w-5" strokeWidth={2.2} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-col items-center gap-3 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]">
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-col items-center gap-2.5 px-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
       <section
         aria-label="Chào mừng đến Cây thông lời chúc"
-        className="card-glass pointer-events-auto w-full max-w-[500px] px-6 py-5 text-center"
+        className="stage-panel-enter card-stage-glass pointer-events-auto relative w-full max-w-[440px] px-5 py-4 text-center"
       >
-        <h1 className="font-display text-[2.35rem] font-extrabold leading-[1.08] tracking-[-0.015em] text-[#C41E2E] sm:text-[2.85rem]">
+        <button
+          type="button"
+          aria-expanded={true}
+          aria-label="Thu gọn bảng chào mừng"
+          title="Thu gọn để ngắm cây"
+          onClick={() => {
+            soundEngine.playSoftTap();
+            setCardCollapsed(true);
+          }}
+          className="btn-stage-glass absolute right-2 top-2 inline-flex h-11 w-11 items-center justify-center rounded-full cursor-pointer"
+        >
+          <ChevronDown className="h-5 w-5" strokeWidth={2.2} aria-hidden="true" />
+        </button>
+
+        <h1 className="px-10 font-display text-[1.9rem] font-extrabold leading-[1.08] tracking-[-0.015em] text-[#B81626] [text-shadow:0_1px_12px_rgba(255,255,255,0.75)] sm:text-[2.25rem]">
           Merry Christmas
         </h1>
-        <p className="mt-2.5 text-[1.05rem] font-semibold leading-[1.55] text-[#2D1D1F] sm:text-[1.125rem]">
+        <p className="mt-1.5 text-[0.96rem] font-bold leading-[1.48] text-[#1E1214] [text-shadow:0_1px_8px_rgba(255,255,255,0.65)] sm:text-[1.02rem]">
           Tạo một cây thông, gửi link cho bạn bè. Họ treo lời chúc lên cây, và bạn chỉ được mở vào đúng ngày.
         </p>
         <button
           type="button"
           onClick={handleOpenForm}
-          className="btn-crimson mt-4 inline-flex min-h-[56px] w-full items-center justify-center gap-2.5 rounded-full px-8 text-[1.125rem] font-extrabold cursor-pointer sm:w-auto"
+          className="btn-crimson mt-3.5 inline-flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-full px-7 text-[1.04rem] font-extrabold cursor-pointer sm:w-auto"
         >
           <TreePine className="h-5 w-5 text-[#FFE184]" aria-hidden="true" />
           <span>Tạo cây thông của bạn</span>
