@@ -12,6 +12,11 @@ import {
   getInnerLetterTexture,
   getNameTagTexture,
 } from './envelopeTextures';
+import {
+  computeUnreadGlowState,
+  type UnreadGlowInput,
+  type UnreadGlowState,
+} from './unreadPulse';
 
 export interface Envelope3DProps {
   placement: EnvelopePlacement;
@@ -48,7 +53,18 @@ const _hdrGold = new THREE.Color(1.42, 1.12, 0.5);
 const _hdrSparkle = new THREE.Color(2.4, 1.95, 1.0);
 const _warmEmissive = new THREE.Color('#ffcf78');
 const _darkEmissive = new THREE.Color('#000000');
-const _tmpEmissive = new THREE.Color();
+const _unreadGlowInput: UnreadGlowInput = {
+  unread: false,
+  reducedMotion: false,
+  elapsedSec: 0,
+  slot: 0,
+};
+const _unreadGlowOut: UnreadGlowState = {
+  active: false,
+  emissiveIntensity: 0,
+  haloOpacity: 0,
+  scaleBoost: 0,
+};
 
 function easeOutCubic(t: number): number {
   const inv = 1 - Math.max(0, Math.min(1, t));
@@ -378,7 +394,7 @@ export function Envelope3D({
         6,
       ),
       hookRing: new THREE.TorusGeometry(0.015, 0.003, 8, 18),
-      auraRing: new THREE.RingGeometry(0.268, 0.278, 64),
+      auraRing: new THREE.RingGeometry(0.258, 0.282, 32),
       moteGeo: new THREE.OctahedronGeometry(0.01, 0),
       hitBox: new THREE.BoxGeometry(ENV_W + 0.08, ENV_H + 0.08, 0.11),
     };
@@ -713,10 +729,18 @@ export function Envelope3D({
       pendulumRef.current.rotation.x = swayX * (1 - h * 0.85);
     }
 
+    // Compute unread breathing pulse (or static glow under reduced-motion) with zero allocations
+    _unreadGlowInput.unread = envelope.unread === true && !isOpening;
+    _unreadGlowInput.reducedMotion = reducedMotion;
+    _unreadGlowInput.elapsedSec = t;
+    _unreadGlowInput.slot = envelope.slot;
+    const unreadGlow = computeUnreadGlowState(_unreadGlowInput, _unreadGlowOut);
+
     // 4. Envelope body hover lift, scale, subtle emissive warmth & camera-facing open twist
     if (envelopeBodyRef.current) {
       envelopeBodyRef.current.position.y = -HOOK_Y + h * 0.032;
-      const scaleTarget = 1 + (isActive ? 0.09 : isOpening ? 0.11 : 0) * h;
+      const hoverScale = (isActive ? 0.09 : isOpening ? 0.11 : 0) * h;
+      const scaleTarget = 1 + Math.max(hoverScale, unreadGlow.scaleBoost);
       envelopeBodyRef.current.scale.setScalar(scaleTarget);
 
       const faceBlend = easeOutCubic(Math.min(1, p / 0.28));
@@ -732,15 +756,24 @@ export function Envelope3D({
         (reducedMotion ? 1 : 1 - Math.exp(-dt * 12));
     }
 
-    // Warm emissive highlight on pointer hover or keyboard focus
-    const glowStrength = isHovered ? 0.18 : isFocused ? 0.16 : 0;
-    _tmpEmissive.copy(_darkEmissive).lerp(_warmEmissive, glowStrength);
-    materials.frontMat.emissive.copy(_tmpEmissive);
-    materials.frontMat.emissiveIntensity = glowStrength;
-    materials.backMat.emissive.copy(_tmpEmissive);
-    materials.backMat.emissiveIntensity = glowStrength * 0.85;
-    materials.coreMat.emissive.copy(_tmpEmissive);
-    materials.coreMat.emissiveIntensity = glowStrength * 0.65;
+    // Warm emissive highlight on pointer hover, keyboard focus, or unread state
+    const hoverEmissive = isHovered ? 0.24 : isFocused ? 0.22 : 0;
+    const emissiveIntensity = Math.max(hoverEmissive, unreadGlow.emissiveIntensity);
+    if (emissiveIntensity > 0) {
+      materials.frontMat.emissive.copy(_warmEmissive);
+      materials.frontMat.emissiveIntensity = emissiveIntensity;
+      materials.backMat.emissive.copy(_warmEmissive);
+      materials.backMat.emissiveIntensity = emissiveIntensity * 0.85;
+      materials.coreMat.emissive.copy(_warmEmissive);
+      materials.coreMat.emissiveIntensity = emissiveIntensity * 0.7;
+    } else if (materials.frontMat.emissiveIntensity !== 0) {
+      materials.frontMat.emissive.copy(_darkEmissive);
+      materials.frontMat.emissiveIntensity = 0;
+      materials.backMat.emissive.copy(_darkEmissive);
+      materials.backMat.emissiveIntensity = 0;
+      materials.coreMat.emissive.copy(_darkEmissive);
+      materials.coreMat.emissiveIntensity = 0;
+    }
 
     // 5. Wrap ribbons, bow, centerpiece & hanging tag dissolve cleanly BEFORE top flap opens
     const wrapFadeT = easeOutCubic(Math.max(0, Math.min(1, p / 0.22)));
@@ -792,22 +825,39 @@ export function Envelope3D({
       innerLetterRef.current.visible = p > 0.16;
     }
 
-    // 7. Subtle warm gold aura halo & 6 rising sparkle motes
-    const showAura = isActive || h > 0.02;
+    // 7. Subtle warm gold aura halo (hover/focus + unread glow) & 6 rising sparkle motes
+    const showHoverAura = isActive || h > 0.02;
+    const showUnreadAura = unreadGlow.active && unreadGlow.haloOpacity > 0.001;
+    const showAura = showHoverAura || showUnreadAura;
     if (auraRingRef.current) {
       auraRingRef.current.visible = showAura;
       if (showAura) {
-        const pulse = reducedMotion
-          ? 0.92
-          : 0.72 + Math.sin(t * 2.4 + phaseSeed) * 0.22;
-        const baseOpacity = isHovered ? 0.44 : isFocused ? 0.4 : 0;
-        const targetOpacity = Math.max(baseOpacity * pulse, h * 0.4);
-        materials.auraMat.opacity +=
-          (targetOpacity - materials.auraMat.opacity) * (1 - Math.exp(-dt * 9));
+        let hoverOpacity = 0;
+        if (showHoverAura) {
+          const hoverPulse = reducedMotion
+            ? 0.92
+            : 0.72 + Math.sin(t * 2.4 + phaseSeed) * 0.22;
+          const baseOpacity = isHovered ? 0.44 : isFocused ? 0.4 : 0;
+          hoverOpacity = Math.max(baseOpacity * hoverPulse, h * 0.4);
+        }
+        const targetOpacity = Math.max(hoverOpacity, unreadGlow.haloOpacity);
+        if (reducedMotion || (!showHoverAura && showUnreadAura)) {
+          materials.auraMat.opacity = targetOpacity;
+        } else {
+          materials.auraMat.opacity +=
+            (targetOpacity - materials.auraMat.opacity) * (1 - Math.exp(-dt * 9));
+        }
         const ringScale = reducedMotion
-          ? 1.03
-          : 1.0 + Math.sin(t * 2.4 + phaseSeed) * 0.045 + h * 0.07;
+          ? isActive
+            ? 1.03
+            : 1.02
+          : showHoverAura
+            ? 1.0 + Math.sin(t * 2.4 + phaseSeed) * 0.045 + h * 0.07
+            : 1.0 + unreadGlow.scaleBoost * 1.4;
         auraRingRef.current.scale.setScalar(ringScale);
+      } else if (materials.auraMat.opacity !== 0) {
+        materials.auraMat.opacity = 0;
+        auraRingRef.current.scale.setScalar(1);
       }
     }
 
